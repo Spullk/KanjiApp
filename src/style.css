@@ -2724,6 +2724,78 @@ button.danger-outline:disabled {
 .sheet-sec .word-row:first-of-type {
   border-top: none;
 }
+/* Learn new shapes (Lucas 2026-11-29: "with shapes, words in accent"): a kanji is a cut wood block with growth
+   rings in one corner, a word is a leaf in the season's accent colour. Radicals stay plain until the root shape is
+   redone after the tree. */
+.learn-one .summary-char.kanji,
+.learn-one .chip.kanji {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: 0;
+  clip-path: polygon(var(--cut) 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, var(--cut) 100%, 0 calc(100% - var(--cut)), 0 var(--cut));
+  --cut: 7px;
+}
+.learn-one .summary-char.kanji {
+  --cut: 16px;
+}
+.learn-one .summary-char.kanji::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  right: -46px;
+  bottom: -46px;
+  width: 116px;
+  height: 116px;
+  border-radius: 50%;
+  background: repeating-radial-gradient(circle, transparent 0 6px, rgb(255 255 255 / 0.15) 6px 7.5px);
+}
+.learn-one .summary-char.word,
+.learn-one .sheet-sec .word-jp {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.learn-one .summary-char.word {
+  border-radius: 34px 6px 34px 6px;
+}
+.learn-one .summary-char.word rt {
+  color: var(--accent-ink);
+}
+.learn-one .sheet-sec .word-jp {
+  overflow: visible;
+  border-radius: 14px 3px 14px 3px;
+  padding: 1px 10px;
+  font-size: 1.15rem;
+}
+.learn-one .sheet-sec .word-jp rt {
+  color: var(--accent-ink);
+  opacity: 0.9;
+}
+/* On a leaf the kanji you're learning is underlined instead of highlighted. */
+.learn-one .sheet-sec .word-jp .hl {
+  background: none;
+  color: inherit;
+  text-decoration: underline 2px;
+  text-underline-offset: 3px;
+}
+.learn-one .summary-char.word::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  left: -10%;
+  right: -10%;
+  top: 60%;
+  height: 1px;
+  background: currentColor;
+  opacity: 0.14;
+  transform: rotate(-14deg);
+}
+.learn-one .sheet-sec .word-row {
+  align-items: center;
+}
 .sheet-sec .reading-use {
   color: var(--text);
   font-size: 1rem;
