@@ -191,6 +191,8 @@ def fetch_commons_audio(refresh=False):
                             "iiextmetadatafilter": "Artist|LicenseShortName", **cont})
             for page in data.get("query", {}).get("pages", {}).values():
                 meta = (page.get("imageinfo") or [{}])[0].get("extmetadata", {})
+                if not isinstance(meta, dict):  # a file with no metadata comes back as [] (2026-11-29)
+                    meta = {}
                 artist = re.sub(r"<[^>]+>", "", html.unescape(meta.get("Artist", {}).get("value", ""))).strip()
                 licence = meta.get("LicenseShortName", {}).get("value", "")
                 if page["title"].startswith("File:") and licence:
