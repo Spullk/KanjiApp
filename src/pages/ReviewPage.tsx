@@ -1,6 +1,6 @@
 import { useState } from "preact/hooks";
 import { href } from "../router";
-import { dueCards, grade, Rating, undoLast, update, useStore, type Grade } from "../srs";
+import { dueCards, grade, Rating, State, undoLast, update, useStore, type Grade } from "../srs";
 import { CardFront, usePreloadFonts } from "../cards";
 import { SelfGrade, TypedAnswer } from "../components/AnswerModes";
 import { tap } from "../native";
@@ -8,15 +8,19 @@ import { relTime } from "../components/ItemCards";
 import { useSyncHold } from "../sync";
 import { FlagButton } from "../components/FlagButton";
 
-const EARLY_WINDOW = 20 * 60 * 1000; // learning steps due within 20 min can be done now
+// Like Anki's learn-ahead limit: once nothing else is due, a card in its learning steps that's due within 20 min
+// comes straight back instead of ending the session (an Again a few minutes ago, a 10 min step).
+const EARLY_WINDOW = 20 * 60 * 1000;
 
 export function ReviewPage() {
   const store = useStore();
-  const [early, setEarly] = useState(false);
   const [done, setDone] = useState(0);
   const [undone, setUndone] = useState<string>();
   const now = Date.now();
-  const queue = dueCards(store, early ? now + EARLY_WINDOW : now);
+  const due = dueCards(store, now);
+  const queue = due.length
+    ? due
+    : dueCards(store, now + EARLY_WINDOW).filter((id) => store.cards[id].state !== State.Review);
   // A card whose answer was just taken back is asked again straight away.
   const current = undone && queue.includes(undone) ? undone : queue[0];
   // Answers sync together when the reviews run out or you leave this page.
@@ -44,7 +48,6 @@ export function ReviewPage() {
   );
 
   if (!current) {
-    const soon = dueCards(store, now + EARLY_WINDOW).length;
     // The soonest card that will actually be asked (not paused, not a card type you switched off).
     const next = dueCards(store, Infinity).reduce((t, id) => Math.min(t, store.cards[id].due), Infinity);
     return (
@@ -56,11 +59,6 @@ export function ReviewPage() {
           </p>
         )}
         {undoButton}
-        {soon > 0 && (
-          <button class="primary wide" onClick={() => setEarly(true)}>
-            Review {soon} learning {soon === 1 ? "card" : "cards"} early
-          </button>
-        )}
         {isFinite(next) && <p class="hint">Next review {relTime(next)}.</p>}
         <a class="primary wide" href={href.learn()}>
           Learn new items
