@@ -7,7 +7,7 @@ import type { Data } from "../src/data";
 import { addItem, emptyStore, merge, nextToLearn } from "../src/srs";
 import { readFileSync } from "node:fs";
 import { lookupDict, makeDict } from "../src/jmdict";
-import { aiPrompt, analyse, cleanLyrics, findTitle, groupTokens, matchWord, parseAI, queueWord, removeSong, saveSong, songCredits, unqueueWord, withAnswer, type Song, type Token } from "../src/songs";
+import { aiPrompt, analyse, cleanLyrics, findTitle, groupTokens, joinCompounds, matchWord, splitLine, parseAI, queueWord, removeSong, saveSong, songCredits, unqueueWord, withAnswer, type Song, type Token } from "../src/songs";
 
 const data = { kanji, radicals, words, sentences: {}, lessons, grammar: {} } as unknown as Data;
 
@@ -120,6 +120,34 @@ describe("every word has a meaning", () => {
     expect(ws[0].wid).toBeTruthy();
     expect(ws[1].jm).toMatch(/topic/);
     expect(ws[2].jm).toMatch(/wear/);
+  });
+});
+
+describe("keeping words whole", () => {
+  const t = (surface_form: string, pos: string, basic_form = surface_form, pos_detail_1 = "一般"): Token => ({ surface_form, pos, pos_detail_1, basic_form });
+  // A pretend splitter that cuts the way kuromoji does: ふくれ + 面し (as the verb 面す) + て.
+  const cuts: Record<string, Token[]> = {
+    ふくれ面して: [t("ふくれ", "動詞", "ふくれる"), t("面し", "動詞", "面す"), t("て", "助詞", "て", "接続助詞")],
+    して: [t("し", "動詞", "する"), t("て", "助詞", "て", "接続助詞")],
+  };
+  const tk = { tokenize: (s: string) => cuts[s] ?? [...s].map((c) => t(c, "名詞")) };
+  it("keeps a word the AI listed in one piece, even where the splitter cuts through it", () => {
+    const toks = splitLine("ふくれ面して", tk, [{ form: "ふくれ面", base: "ふくれ面", r: "ふくれっつら" }]);
+    expect(groupTokens(toks).map((g) => g.map((x) => x.surface_form).join(""))).toEqual(["ふくれ面", "して"]);
+    expect(toks[0].basic_form).toBe("ふくれ面");
+  });
+  it("leaves the line alone when no listed word is in it", () => {
+    expect(splitLine("ふくれ面して", tk, []).map((x) => x.surface_form)).toEqual(["ふくれ", "面し", "て"]);
+  });
+  it("joins neighbouring words that are one word, keeping the endings", () => {
+    const groups = [[t("分かり", "動詞", "分かる")], [t("合っ", "動詞", "合う"), t("て", "助詞", "て", "接続助詞")]];
+    const joined = joinCompounds(groups, (f) => f === "分かり合う");
+    expect(joined.map((g) => g.map((x) => x.surface_form).join(""))).toEqual(["分かり合って"]);
+    expect(joined[0][0].basic_form).toBe("分かり合う");
+  });
+  it("only joins across a particle when told it may", () => {
+    const groups = [[t("今", "名詞")], [t("も", "助詞")]];
+    expect(joinCompounds(groups, (f, p) => f === "今も" && !p)).toHaveLength(2);
   });
 });
 

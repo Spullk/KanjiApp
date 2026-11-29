@@ -55,12 +55,13 @@ const GRAMMAR_POS = new Set(["prt", "aux", "suf", "exp", ""]);
 
 /** The best dictionary entry for a word as the song page split it: by written form (and reading), else by kana.
  * `want` is what the splitter says the word is: "grammar" prefers particles and endings, so は is the topic marker
- * and not 派; "v" or "adj" only takes verbs or adjectives, so a verb is never given a noun read the same way. */
+ * and not 派; "v" or "adj" only takes verbs or adjectives (or set expressions like 気に入る), so a verb is never given a noun
+ * read the same way. */
 export function lookupDict(d: Dict, base: string, reading: string, want?: "grammar" | "v" | "adj"): DictWord | undefined {
   const r = hira(reading);
   let list = d.byForm.get(base) ?? [];
   if (!list.length && ![...base].some(isKanji)) list = d.byKana.get(hira(base)) ?? [];
-  if (want === "v" || want === "adj") list = list.filter((w) => w.pos === want);
+  if (want === "v" || want === "adj") list = list.filter((w) => w.pos === want || w.pos === "exp");
   if (!list.length) return;
   const grammar = want === "grammar";
   const score = (w: DictWord) =>

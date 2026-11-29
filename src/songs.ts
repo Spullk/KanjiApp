@@ -415,6 +415,80 @@ export function groupTokens(tokens: Token[]): Token[][] {
   return out;
 }
 
+/** A word the AI listed as written in the line, which the splitter must keep whole. */
+export type Whole = { form: string; base: string; r?: string; grammar?: boolean };
+
+/** Splits a line, keeping each `whole` word in one piece even where the splitter would cut through it: in
+ * ふくれ面して the splitter reads 面し as the verb 面す, but the AI listed ふくれ面, so the line becomes ふくれ面 + して.
+ * A whole word the splitter already cuts at its edges is left to joinCompounds. */
+export function splitLine(text: string, tk: Tokenizer, whole: Whole[]): Token[] {
+  type At = { t: Token; a: number; b: number };
+  const tokenize = (from: number, to = text.length): At[] => {
+    let at = from;
+    return tk.tokenize(text.slice(from, to)).map((t) => ({ t, a: at, b: (at += t.surface_form.length) }));
+  };
+  let toks = tokenize(0);
+  const out: Token[] = [];
+  let pos = 0;
+  for (;;) {
+    let best: { w: Whole; a: number } | undefined;
+    for (const w of whole) {
+      const a = text.indexOf(w.form, pos);
+      if (a >= 0 && (!best || a < best.a || (a === best.a && w.form.length > best.w.form.length))) best = { w, a };
+    }
+    const rest = toks.filter((x) => x.a >= pos);
+    if (!best) {
+      out.push(...rest.map((x) => x.t));
+      return out;
+    }
+    const a = best.a;
+    const b = a + best.w.form.length;
+    const cut = !toks.some((x) => x.a === a) || !toks.some((x) => x.b === b);
+    if (!cut) {
+      out.push(...rest.filter((x) => x.a < b).map((x) => x.t));
+    } else {
+      out.push(...rest.filter((x) => x.b <= a).map((x) => x.t));
+      const inside = rest.find((x) => x.a < a && x.b > a);
+      if (inside) out.push(...tokenize(inside.a, a).map((x) => x.t));
+      const { w } = best;
+      out.push({ surface_form: w.form, basic_form: w.base, pos: w.grammar ? "助詞" : "名詞", pos_detail_1: "一般", reading: w.r });
+      toks = tokenize(b);
+    }
+    pos = b;
+  }
+}
+
+/** Joins neighbouring words back into one when together they are a single word: the AI listed it that way
+ * (ふくれ + 面 → ふくれ面), or Nekko or the dictionary has it written that way (分かり + 合う → 分かり合う).
+ * `known(form, withParticle)` says whether a form counts; the longest join (up to 4 words) wins. The joined word keeps the last
+ * word's endings, so 分かり合って is still the word 分かり合う. */
+export function joinCompounds(groups: Token[][], known: (form: string, withParticle: boolean) => boolean): Token[][] {
+  const plain = (g: Token[]) => g[0].pos !== "記号" && !/^[\sA-Za-z0-9'’.,!?-]+$/.test(g.map((t) => t.surface_form).join(""));
+  const read = (t: Token) => (t.reading && t.reading !== "*" ? t.reading : t.surface_form);
+  const out: Token[][] = [];
+  for (let i = 0; i < groups.length; i++) {
+    let joined: Token[] | undefined;
+    for (let j = Math.min(groups.length, i + 4); j >= i + 2 && !joined; j--) {
+      const part = groups.slice(i, j);
+      if (!part.every(plain)) continue;
+      const before = part.slice(0, -1).flat();
+      const last = part[part.length - 1];
+      const head = last[0];
+      const lead = before.map((t) => t.surface_form).join("");
+      const surface = lead + head.surface_form;
+      const base = lead + (head.basic_form && head.basic_form !== "*" ? head.basic_form : head.surface_form);
+      const withParticle = [...before, head].some((t) => t.pos === "助詞" || t.pos === "助動詞");
+      if (![surface, base, part.flat().map((t) => t.surface_form).join("")].some((f) => known(f, withParticle))) continue;
+      const first: Token = { surface_form: surface, basic_form: base, pos: head.pos, pos_detail_1: head.pos_detail_1, reading: before.map(read).join("") + read(head) };
+      joined = [first, ...last.slice(1)];
+      out.push(joined);
+      i = j - 1;
+    }
+    if (!joined) out.push(groups[i]);
+  }
+  return out;
+}
+
 // ---------------------------------------------------------------- matching words
 
 export type WordKind = "word" | "grammar" | "other" | "punct";
@@ -509,6 +583,20 @@ export function analyse(song: Song, tk: Tokenizer, data: Data, dict?: Dict): { l
       return pool.find((w) => kata2hira(w.r ?? "") === reading) ?? (pool.length === 1 ? pool[0] : pool.find((w) => reading.startsWith(kata2hira(w.r ?? "").slice(0, 1))) ?? pool[0]);
     }
   };
+  const { byWritten } = wordIndex(data);
+  const hasKanji = (f: string) => [...f].some(isKanji);
+  // A word the AI listed for this line, or one written with kanji that Nekko has. The bigger dictionary only joins
+  // words with no particle in them, so 今 + も stays 今 (a Nekko word) and the particle も.
+  const known = (n: number) => (f: string, withParticle: boolean) =>
+    !!byBase.get(f)?.some((w) => !Array.isArray(w.lines) || !w.lines.length || w.lines.includes(n)) ||
+    (hasKanji(f) && (!!byWritten.get(f)?.some((w) => !withParticle || !w.rare) || (!withParticle && !!dict?.byForm.has(f))));
+  // Words the AI listed for line n that appear in it as written (nouns, compounds, set phrases), so the splitter
+  // can't cut them up. Short kana ones are left out: they could match inside other words.
+  const wholes = (n: number, text: string): Whole[] =>
+    (ai?.words ?? [])
+      .map((w) => ({ w, form: w.base.replace(/^〜/, "") }))
+      .filter(({ w, form }) => form.length >= 2 && ([...form].some(isKanji) || form.length >= 3) && text.includes(form) && (!Array.isArray(w.lines) || !w.lines.length || w.lines.includes(n)))
+      .map(({ w, form }) => ({ form, base: form, r: w.r, grammar: /particle|grammar|ending|auxiliary|助詞|助動詞|文法/i.test(w.pos ?? "") }));
   const notes = new Map((ai?.notes ?? []).map((x) => [x.line, x.note]));
   const lines: SongLine[] = [];
   const wids = new Set<string>();
@@ -518,7 +606,7 @@ export function analyse(song: Song, tk: Tokenizer, data: Data, dict?: Dict): { l
     if (si > 0) lines.push({ gap: true });
     for (const text of sec) {
       n++;
-      const ws = groupTokens(tk.tokenize(text)).map((g): SongWord => {
+      const ws = joinCompounds(groupTokens(splitLine(text, tk, wholes(n, text))), known(n)).map((g): SongWord => {
         const s = g.map((t) => t.surface_form).join("");
         const h = g[0];
         if (/^\s+$/.test(s) || h.pos === "記号") return { s, kind: "punct", base: s, r: "" };
