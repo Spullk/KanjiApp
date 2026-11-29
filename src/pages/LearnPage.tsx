@@ -143,11 +143,6 @@ export function LearnPage({ story }: { story?: string }) {
         <span class="hint">
           {info ? `New words from ${info.title}` : "New"} · {left === 1 ? "last one" : `${left} to go`}
         </span>
-        <div class="learn-dots" aria-hidden="true">
-          {batch.map((_, j) => (
-            <i key={j} class={j < i ? "seen" : j === i ? "on" : ""} />
-          ))}
-        </div>
       </div>
       <div class="learn-card" ref={swipe.card}>
         <ItemSummary key={`${it.kind}:${it.key}`} kind={it.kind} k={it.key} />

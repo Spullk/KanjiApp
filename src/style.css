@@ -2652,24 +2652,6 @@ button.danger-outline:disabled {
   gap: 12px;
   margin-bottom: 12px;
 }
-.learn-dots {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-  justify-content: flex-end;
-}
-.learn-dots i {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--line);
-}
-.learn-dots i.seen {
-  background: var(--muted);
-}
-.learn-dots i.on {
-  background: var(--vocab);
-}
 /* Learn new, layout A (Lucas 2026-11-29): one full sheet per item, nothing empty. */
 .summary.sheet {
   flex-direction: column;
