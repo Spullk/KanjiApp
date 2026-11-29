@@ -2670,32 +2670,63 @@ button.danger-outline:disabled {
 .learn-dots i.on {
   background: var(--vocab);
 }
-.learn-one .summary {
+/* Learn new, layout A (Lucas 2026-11-29): one full sheet per item, nothing empty. */
+.summary.sheet {
   flex-direction: column;
+  gap: 10px;
+  background: none;
+  border: none;
+  padding: 0;
+}
+.sheet-head {
+  display: flex;
+  gap: 14px;
   align-items: center;
-  text-align: center;
-  padding: 24px 16px;
 }
 .learn-one .summary-char {
-  min-width: 120px;
-  height: 120px;
-  font-size: 4rem;
+  min-width: 104px;
+  height: 104px;
+  font-size: 3.6rem;
+  border-radius: 18px;
 }
 .learn-one .summary-char.word {
-  font-size: 2rem;
-  max-width: 100%;
+  font-size: 1.7rem;
+  max-width: 60%;
   height: auto;
-  min-height: 120px;
-  padding: 8px 16px;
-}
-.learn-one .summary-body {
-  align-items: center;
+  min-height: 104px;
+  padding: 8px 14px;
 }
 .learn-one .summary-title {
   font-size: 1.3rem;
+  font-weight: 700;
+  line-height: 1.25;
 }
-.learn-one .chips {
-  justify-content: center;
+.sheet-sec {
+  background: var(--card);
+  border-radius: 14px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.sheet-sec h3 {
+  margin: 0;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.sheet-sec .word-row {
+  padding: 4px 0;
+}
+.sheet-sec .word-row:first-of-type {
+  border-top: none;
+}
+.sheet-sec .reading-use {
+  color: var(--text);
+  font-size: 1rem;
 }
 .learn-bar {
   display: flex;

@@ -2,7 +2,7 @@ import { useEffect, useRef } from "preact/hooks";
 import { isJunkWord, useData } from "../data";
 import { href } from "../router";
 import { allFaces, cardId, flushSave, getStore, isAdded, isLeech, itemInfo, setItemInfo, STAGE_LABEL, stageOf, update, useStore, addItem, removeItem, type ItemKind } from "../srs";
-import { Chip, Furigana, ReadingText } from "./bits";
+import { Chip, Furigana, ReadingText, WordRow } from "./bits";
 import { FlagButton } from "./FlagButton";
 import { itemHistory, percent } from "../stats";
 
@@ -30,55 +30,105 @@ export function MainReadings({ c, max = 3 }: { c: string; max?: number }) {
   );
 }
 
-/** What a learn screen shows for an item before it goes into reviews. */
+/** What a learn screen shows for an item before it goes into reviews: one full sheet with everything that helps you
+ * remember it (layout A, picked by Lucas 2026-11-29): the item and its meaning up top, then what it's made of, its
+ * readings, and the words you'll meet it in. */
 export function ItemSummary({ kind, k }: { kind: ItemKind; k: string }) {
   const { kanji, radicals, words } = useData();
   if (kind === "radical") {
     const r = radicals[k];
     return (
-      <div class="summary">
-        <a class="summary-char radical" href={href.radical(k)} lang="ja">{k}</a>
-        <div class="summary-body">
-          <div class="summary-title">{r.meanings.join(", ") || "Radical"}</div>
-          <div class="summary-sub">Radical, found in {r.usedIn.length} kanji</div>
-          <div class="chips small">
-            {r.usedIn.slice(0, 5).map((c) => (
-              <Chip key={c} c={c} kind="kanji" />
-            ))}
+      <div class="summary sheet">
+        <div class="sheet-head">
+          <a class="summary-char radical" href={href.radical(k)} lang="ja">{k}</a>
+          <div class="summary-body">
+            <div class="summary-title">{r.meanings.join(", ") || "Radical"}</div>
+            <div class="summary-sub">Radical · in {r.usedIn.length} kanji</div>
           </div>
         </div>
+        {r.usedIn.length > 0 && (
+          <section class="sheet-sec">
+            <h3>Found in</h3>
+            <div class="chips small">
+              {r.usedIn.slice(0, 8).map((c) => (
+                <Chip key={c} c={c} kind="kanji" />
+              ))}
+            </div>
+          </section>
+        )}
       </div>
     );
   }
   if (kind === "kanji") {
     const x = kanji[k];
+    const comingWords = x.words.filter((id) => words[id]?.lesson && !isJunkWord(words[id])).slice(0, 4);
     return (
-      <div class="summary">
-        <a class="summary-char kanji" href={href.kanji(k)} lang="ja">{k}</a>
-        <div class="summary-body">
-          <div class="summary-title">{x.meanings.slice(0, 3).join(", ")}</div>
-          <MainReadings c={k} />
-          {x.parts.length > 0 && (
+      <div class="summary sheet">
+        <div class="sheet-head">
+          <a class="summary-char kanji" href={href.kanji(k)} lang="ja">{k}</a>
+          <div class="summary-body">
+            <div class="summary-title">{x.meanings.slice(0, 3).join(", ")}</div>
+            <div class="summary-sub">
+              Kanji{x.jlpt ? ` · N${x.jlpt}` : ""} · {x.strokes} {x.strokes === 1 ? "stroke" : "strokes"}
+            </div>
+          </div>
+        </div>
+        {x.parts.length > 0 && (
+          <section class="sheet-sec">
+            <h3>Made of</h3>
             <div class="chips small">
               {x.parts.map((p) => (
                 <Chip key={p.c} c={p.c} note={p.phonetic ? "sound" : undefined} />
               ))}
             </div>
-          )}
-        </div>
+          </section>
+        )}
+        <section class="sheet-sec">
+          <h3>Readings</h3>
+          <MainReadings c={k} />
+        </section>
+        {comingWords.length > 0 && (
+          <section class="sheet-sec">
+            <h3>Words you'll learn with it</h3>
+            {comingWords.map((id) => (
+              <WordRow key={id} id={id} highlight={k} />
+            ))}
+          </section>
+        )}
       </div>
     );
   }
   const w = words[k];
+  const inIt = [...new Set([...w.w].filter((c) => kanji[c]))];
   return (
-    <div class="summary">
-      <a class="summary-char word" href={href.word(k)} lang="ja">
-        <Furigana segments={w.furigana} link={false} />
-      </a>
-      <div class="summary-body">
-        <div class="summary-title">{w.senses[0]?.gloss.slice(0, 3).join(", ")}</div>
-        <ReadingUse id={k} />
+    <div class="summary sheet">
+      <div class="sheet-head">
+        <a class="summary-char word" href={href.word(k)} lang="ja">
+          <Furigana segments={w.furigana} link={false} />
+        </a>
+        <div class="summary-body">
+          <div class="summary-title">{w.senses[0]?.gloss.slice(0, 3).join(", ")}</div>
+          <div class="summary-sub">
+            Word · <span lang="ja">{w.r}</span>
+          </div>
+        </div>
       </div>
+      {inIt.length > 0 && (
+        <section class="sheet-sec">
+          <h3>Kanji in it</h3>
+          <div class="chips small">
+            {inIt.map((c) => (
+              <Chip key={c} c={c} kind="kanji" />
+            ))}
+          </div>
+        </section>
+      )}
+      {inIt.length > 0 && (
+        <section class="sheet-sec">
+          <h3>How it's read</h3>
+          <ReadingUse id={k} />
+        </section>
+      )}
     </div>
   );
 }
