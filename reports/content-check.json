@@ -3,7 +3,7 @@
   "words": 22903,
   "kanji": 2136,
   "radicals": 372,
-  "sentences": 52142,
+  "sentences": 52139,
   "stories": 116,
   "grammar points": 237
  },
@@ -26,7 +26,7 @@
    "area": "Words",
    "title": "Lesson words with no example sentence",
    "why": "Taught words should have at least one example sentence. Tatoeba, Wiktionary and JESC had none for these.",
-   "count": 56,
+   "count": 57,
    "items": [
     {
      "lesson": 16,
@@ -57,6 +57,12 @@
      "word": "かるた",
      "meaning": "karuta",
      "id": "1590710"
+    },
+    {
+     "lesson": 73,
+     "word": "タイア",
+     "meaning": "tire",
+     "id": "1076120"
     },
     {
      "lesson": 88,
