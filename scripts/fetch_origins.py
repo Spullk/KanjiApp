@@ -1,6 +1,6 @@
 """Download where each Jōyō kanji comes from, for the origin notes (scripts/build_origins.py).
 
-Writes scripts/origins/wiktionary.json: for each kanji (and its older traditional forms), the "Glyph origin" part
+Writes scripts/origins/kanjium.json (how each kanji was formed, from Kanjium) and scripts/origins/wiktionary.json: for each kanji (and its older traditional forms), the "Glyph origin" part
 of its Wiktionary entry, both as wikitext (from the Wiktionary API) and as plain text where kaikki.org has it.
 Wiktionary text is CC BY-SA 4.0, credited in the app.
 
@@ -22,6 +22,8 @@ OUT = ROOT / "scripts" / "origins" / "wiktionary.json"
 USER_AGENT = "NekkoBuild/1.0 (https://github.com/Spullk/KanjiApp; open data build for a kanji study app)"
 API = "https://en.wiktionary.org/w/api.php"
 KANJIUM_VARIANTS = "https://raw.githubusercontent.com/mifunetoshiro/kanjium/master/data/source_files/variants.txt"
+# Kanjium (CC BY-SA 4.0): how each kanji was formed (picture, idea, meaning + sound) and its sound part.
+KANJIUM_KANJI = "https://raw.githubusercontent.com/mifunetoshiro/kanjium/master/data/source_files/kanjidict.txt"
 KAIKKI = "https://kaikki.org/dictionary/{0}/kaikki.org-dictionary-{0}.jsonl"
 WORD = re.compile(rb'"word": ?"((?:[\xe0-\xef][\x80-\xbf]{2})|(?:[\xf0-\xf4][\x80-\xbf]{3}))"')
 
@@ -125,7 +127,21 @@ def from_kaikki(chars, lang):
     return out
 
 
+def fetch_kanjium():
+    """scripts/origins/kanjium.json: {kanji: [how it was formed, sound part or ""]}."""
+    joyo = json.loads((ROOT / "data" / "kanji.json").read_text(encoding="utf-8"))
+    out = {}
+    for line in get(KANJIUM_KANJI).decode("utf-8").splitlines():
+        f = line.split("\t")
+        if len(f) > 5 and f[0] in joyo:
+            out[f[0]] = [f[5], f[3] if f[3] != f[0] else ""]
+    dest = OUT.parent / "kanjium.json"
+    dest.write_text(json.dumps(out, ensure_ascii=False, indent=0, sort_keys=True) + "\n", encoding="utf-8")
+    print(f"Kanjium: {len(out)} kanji")
+
+
 def main():
+    fetch_kanjium()
     chars = characters()
     print(f"{len(chars)} characters to look up")
     api = from_api(chars)

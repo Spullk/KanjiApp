@@ -13,6 +13,8 @@ import { furiganaRule } from "./reading";
 import { FONT_WAIT_MS, fontFor, fontState, loadFont } from "./fonts";
 import { alignFurigana, Furigana, RobotIcon, Romaji, WordSpeak } from "./components/bits";
 import { MainReadings, ReadingUse } from "./components/ItemCards";
+import { OriginNote } from "./components/Origin";
+import { loadOrigins } from "./origins";
 import { readingForms } from "./answers";
 import { examplesFor, knowledgeOf, newCount } from "./examples";
 
@@ -185,6 +187,7 @@ export const CARD_TYPES: Partial<Record<`${ItemKind}:${Face}`, CardType>> = {
       <>
         <div class="answer-main">{data.kanji[key].meanings.slice(0, 4).join(", ")}</div>
         <MainReadings c={key} max={2} />
+        <OriginNote c={key} />
       </>
     ),
     link: href.kanji,
@@ -197,6 +200,7 @@ export const CARD_TYPES: Partial<Record<`${ItemKind}:${Face}`, CardType>> = {
       <>
         <MainReadings c={key} max={4} />
         <div class="answer-sub">{data.kanji[key].meanings.slice(0, 3).join(", ")}</div>
+        <OriginNote c={key} />
       </>
     ),
     link: href.kanji,
@@ -214,6 +218,7 @@ export const CARD_TYPES: Partial<Record<`${ItemKind}:${Face}`, CardType>> = {
       <>
         <div class="answer-main">{data.kanji[key].meanings.slice(0, 4).join(", ")}</div>
         <MainReadings c={key} max={4} />
+        <OriginNote c={key} />
       </>
     ),
     link: href.kanji,
@@ -361,6 +366,8 @@ function useCardFont(data: Data, id: string, on: boolean | undefined): { font?: 
 export function CardFront({ id }: { id: string }) {
   const data = useData();
   const { kind, key } = parseCardId(id);
+  // Fetch the origin notes while the question is up, so the answer side has them.
+  if (kind === "kanji") loadOrigins();
   const t = cardType(id);
   const style = t.frontStyle ?? (kind === "word" ? "word" : "char");
   const { font, hidden } = useCardFont(data, id, useStore().settings.fonts);

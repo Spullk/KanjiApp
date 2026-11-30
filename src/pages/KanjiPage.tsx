@@ -3,6 +3,7 @@ import { href } from "../router";
 import { StudyButton } from "../components/ItemCards";
 import { StrokeOrder } from "../components/StrokeOrder";
 import { KanjiExamples } from "../components/Examples";
+import { OldDictionary } from "../components/Origin";
 import { Badges, Chip, Chips, MoreList, ReadingText, Section, WordRow } from "../components/bits";
 
 export function KanjiPage({ c }: { c: string }) {
@@ -98,6 +99,8 @@ export function KanjiPage({ c }: { c: string }) {
       )}
 
       <KanjiExamples c={k.c} words={k.words} />
+
+      <OldDictionary c={k.c} />
 
       <nav class="pager">
         <a href={href.lesson(k.lesson)}>Lesson {k.lesson} →</a>

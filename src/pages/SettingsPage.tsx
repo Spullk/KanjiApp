@@ -298,6 +298,7 @@ export function SettingsPage({ group }: { group?: SettingsGroup }) {
                 <li>Film and TV subtitle sentences: JESC, Pryzant et al., Stanford, CC BY-SA 4.0</li>
                 <li>Word recordings: Kanji alive, CC BY 4.0; volunteers on Wikimedia Commons and Lingua Libre (named on each word's page)</li>
                 <li>Pitch accents: Kanjium, CC BY-SA 4.0</li>
+                <li>Kanji origins: Wiktionary contributors (via kaikki.org), CC BY-SA 4.0; Kanjium, CC BY-SA 4.0; Shuowen Jiezi (public domain) from shuowen.org, Apache 2.0, English by AI</li>
                 <li>JLPT levels: Jonathan Waller's lists (words via OpenJLPT, CC BY-SA 4.0)</li>
                 <li>Stories: Aozora Bunko (public domain); Tadoku readers, NPO多言語多読, CC BY-NC-ND 4.0</li>
                 <li>Review fonts: Google Fonts, SIL Open Font License</li>

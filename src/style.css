@@ -1001,6 +1001,147 @@ a.primary {
   font-size: 2rem;
 }
 
+/* The origin note on kanji review cards (src/components/Origin.tsx): one moss-tinted block. */
+.origin {
+  background: color-mix(in srgb, var(--moss) 13%, var(--card));
+  border-radius: 12px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.9rem;
+}
+
+.origin-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.origin-label {
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--moss);
+}
+
+.origin-type {
+  font-size: 0.7rem;
+  font-weight: 600;
+  white-space: nowrap;
+  padding: 1px 7px;
+  border-radius: 99px;
+  background: var(--moss);
+  color: var(--card);
+}
+
+.origin-old {
+  margin-left: auto;
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.origin-old span {
+  font-family: var(--f-hand);
+  font-size: 1rem;
+  color: var(--text);
+}
+
+.origin-parts,
+.origin-fam {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+
+.origin-part {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  padding: 2px 8px 3px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  min-width: 0;
+}
+
+.origin-char {
+  font-family: var(--f-hand);
+  font-weight: 600;
+  font-size: 1.15rem;
+  line-height: 1.2;
+}
+
+.origin-m {
+  font-size: 0.8rem;
+}
+
+.origin-part.sound {
+  border-color: var(--easy);
+}
+
+.origin-part.sound .origin-m,
+.origin-part.same .origin-m {
+  color: var(--easy);
+  font-weight: 600;
+}
+
+.origin-plus {
+  color: var(--muted);
+}
+
+.origin-story {
+  margin: 0;
+  font-family: var(--f-hand);
+  line-height: 1.45;
+}
+
+.origin-fam-label {
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+/* The Shuowen entry at the end of kanji pages. */
+.old-dict {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.old-dict p {
+  margin: 0;
+}
+
+.old-dict-text {
+  font-family: var(--f-num);
+  font-size: 1.1rem;
+  letter-spacing: 0.04em;
+  line-height: 1.6;
+}
+
+.ai-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: 6px;
+  font-size: 0.72rem;
+  color: var(--muted);
+  white-space: nowrap;
+  vertical-align: 1px;
+}
+
+.ai-mark svg {
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.3;
+  stroke-linecap: round;
+}
+
 .grade-buttons {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));

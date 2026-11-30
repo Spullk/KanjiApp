@@ -39,6 +39,7 @@ The **Mobile** GitHub Action builds both apps on every PR, so a Mac isn't needed
 | `sentences.json` | Tatoeba example sentences with English, plus the position of each known word so it can be linked |
 | `lessons.json` | The study order: 206 lessons of ~10 kanji, with the radicals and review words each one introduces |
 | `strokes.json` | KanjiVG stroke paths per kanji, in stroke order |
+| `origins.json` | Where each kanji comes from: picture, idea or meaning + sound, its parts, a short Wiktionary note, kanji sharing its sound part, and its Shuowen Jiezi entry with English (`scripts/build_origins.py`) |
 | `meta.json` | Counts and source credits |
 
 ### Study order
@@ -76,6 +77,7 @@ The AGPL covers the code. The data the app is built from belongs to the projects
 - More example sentences from Wiktionary contributors, via [kaikki.org](https://kaikki.org/), CC BY-SA 4.0
 - Film and TV subtitle sentences from [JESC](https://nlp.stanford.edu/projects/jesc/) (Pryzant et al., Stanford), CC BY-SA 4.0
 - Pitch accents from [Kanjium](https://github.com/mifunetoshiro/kanjium), CC BY-SA 4.0
+- Kanji origins: each kanji's "Glyph origin" from Wiktionary contributors (via [kaikki.org](https://kaikki.org/) and the Wiktionary API), CC BY-SA 4.0; how each kanji was formed from [Kanjium](https://github.com/mifunetoshiro/kanjium), CC BY-SA 4.0; the Shuowen Jiezi (about 100 AD, public domain) from the [shuowen.org data](https://github.com/shuowenjiezi/shuowen), Apache 2.0, with English written by AI and marked as such
 - Word recordings from [Kanji alive](https://kanjialive.com/), CC BY 4.0, and from volunteers on [Wikimedia Commons](https://commons.wikimedia.org/) and [Lingua Libre](https://lingualibre.org/) (each recording's author and license are listed with it); words without a recording use the device's Japanese text-to-speech voice, marked with a robot icon
 - Stories from [Aozora Bunko](https://www.aozora.gr.jp/) (public domain) and the free [Tadoku](https://tadoku.org/japanese/) readers by NPO多言語多読, CC BY-NC-ND 4.0 (shown unchanged, not for commercial use)
 - Review fonts from [Google Fonts](https://fonts.google.com/), SIL Open Font License
