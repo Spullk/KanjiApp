@@ -103,14 +103,13 @@ export function ItemSummary({ kind, k }: { kind: ItemKind; k: string }) {
   return (
     <div class="summary sheet">
       <div class="sheet-head">
+        {/* No furigana here: the reading is only in "How it's read" below (Lucas 2026-11-29). */}
         <a class="summary-char word" href={href.word(k)} lang="ja">
-          <Furigana segments={w.furigana} link={false} />
+          {w.w}
         </a>
         <div class="summary-body">
           <div class="summary-title">{w.senses[0]?.gloss.slice(0, 3).join(", ")}</div>
-          <div class="summary-sub">
-            Word · <span lang="ja">{w.r}</span>
-          </div>
+          <div class="summary-sub">Word</div>
         </div>
       </div>
       {inIt.length > 0 && (

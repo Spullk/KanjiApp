@@ -2672,7 +2672,7 @@ button.danger-outline:disabled {
   border-radius: 18px;
 }
 .learn-one .summary-char.word {
-  font-size: 1.7rem;
+  font-size: 2.3rem;
   max-width: 60%;
   height: auto;
   min-height: 104px;
@@ -2755,6 +2755,10 @@ button.danger-outline:disabled {
 .learn-one .sheet-sec .word-jp rt {
   color: var(--accent-ink);
   opacity: 0.9;
+}
+/* Words on Learn new show no furigana; their reading is only in "How it's read" (Lucas 2026-11-29). */
+.learn-one .sheet-sec .word-jp rt {
+  display: none;
 }
 /* On a leaf the kanji you're learning is underlined instead of highlighted. */
 .learn-one .sheet-sec .word-jp .hl {
