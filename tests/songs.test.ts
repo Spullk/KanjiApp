@@ -7,7 +7,7 @@ import type { Data } from "../src/data";
 import { addItem, emptyStore, merge, nextToLearn } from "../src/srs";
 import { readFileSync } from "node:fs";
 import { lookupDict, makeDict } from "../src/jmdict";
-import { aiPrompt, analyse, cleanLyrics, findTitle, gapPrompt, groupTokens, joinCompounds, resolveIds, songGaps, songWords, unanswered, withGapAnswer, meaningPrompt, parseMeanings, withMeanings, matchWord, splitLine, parseAI, queueWord, removeSong, saveSong, songCredits, unqueueWord, withAnswer, type Song, type Token } from "../src/songs";
+import { aiPrompt, analyse, cleanLyrics, findTitle, gapPrompt, groupTokens, joinCompounds, resolveIds, songGaps, songWords, withGapAnswer, meaningPrompt, parseMeanings, withMeanings, matchWord, splitLine, parseAI, queueWord, removeSong, saveSong, songCredits, unqueueWord, withAnswer, type Song, type Token } from "../src/songs";
 
 const data = { kanji, radicals, words, sentences: {}, lessons, grammar: {} } as unknown as Data;
 
@@ -188,10 +188,6 @@ describe("filling in what the AI skipped", () => {
     expect(p).toContain("- w2 纏う (まとう): line 1, 2");
     expect(p).toContain("2. また纏う");
     expect(p).not.toContain("- 君");
-  });
-  it("finds the words an answer left out", () => {
-    const words = songWords(lines);
-    expect(unanswered({ words: [{ id: "w1", base: "君" }, { base: "纏う" }] }, words).map((w) => w.base)).toEqual(["は", "また"]);
   });
   it("adds the answer's words to the song", () => {
     const out = withGapAnswer(song, { words: [{ id: "w2", base: "纏う", m: "to wrap oneself in", lines: [1, 2] }] }, songGaps(lines));

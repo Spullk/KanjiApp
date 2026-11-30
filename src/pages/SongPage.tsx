@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { useData } from "../data";
 import { href } from "../router";
-import { getStore, update, useStore } from "../srs";
+import { update, useStore } from "../srs";
 import { knowledge, type Knowledge } from "../stories";
 import { Chips, glossLine } from "../components/bits";
 import {
@@ -23,7 +23,6 @@ import {
   songGaps,
   songWords,
   resolveIds,
-  unanswered,
   songStage,
   tokenizerReady,
   unqueueWord,
@@ -35,7 +34,6 @@ import {
   type SongLine,
   type SongWord,
 } from "../songs";
-import { aiError, askChat, askForNotes, getAIKey, modelOf } from "../songAI";
 import { loadDict, type Dict } from "../jmdict";
 
 type Tk = Awaited<ReturnType<typeof loadTokenizer>>;
@@ -183,7 +181,7 @@ export function SongPage({ id }: { id: string }) {
                     {BUBBLE}
                   </button>
                 </div>
-                {open === li && <LinePanel song={song} l={l} li={li} k={k} onWord={(wi) => setSel([li, wi])} onAsk={() => askLine(li)} />}
+                {open === li && <LinePanel l={l} li={li} k={k} onWord={(wi) => setSel([li, wi])} onAsk={() => askLine(li)} />}
               </div>
             ),
           )}
@@ -225,43 +223,16 @@ function WordButton({ w, stage, on, onClick }: { w: SongWord; stage?: string; on
   );
 }
 
-function LinePanel({ song, l, k, onWord, onAsk }: { song: Song; l: Lyric; li: number; k: Knowledge; onWord: (wi: number) => void; onAsk: () => void }) {
+function LinePanel({ l, k, onWord, onAsk }: { l: Lyric; li: number; k: Knowledge; onWord: (wi: number) => void; onAsk: () => void }) {
   const store = useStore();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  // Just this line's meaning, when the song's line meanings haven't been fetched (needs an API key).
-  const fetchOne = async () => {
-    setError("");
-    setBusy(true);
-    try {
-      const text = await askChat("", [{ role: "user", content: meaningPrompt(song, [l.n]) }], getStore().settings, () => {}, new AbortController().signal, 2000);
-      const list = parseMeanings(text);
-      update((s) => {
-        const cur = getSong(s, song.id);
-        if (cur) saveSong(s, withMeanings(cur, list));
-      });
-    } catch (e) {
-      setError(await aiError(e));
-    } finally {
-      setBusy(false);
-    }
-  };
   return (
     <div class="lpanel">
-      {l.meaning ? (
+      {l.meaning && (
         <div class="note line-meaning">
           <b>Meaning</b>
           {l.meaning}
         </div>
-      ) : (
-        song.ai &&
-        getAIKey() && (
-          <button class="link-button line-meaning-get" disabled={busy} onClick={fetchOne}>
-            {busy ? "Getting what this line means…" : "What does this line mean?"}
-          </button>
-        )
       )}
-      {error && <p class="form-error">{error}</p>}
       <div class="wbw">
         {l.words.map((w, wi) => {
           if (w.kind === "punct") return null;
@@ -399,126 +370,14 @@ function WordCard({ w, k, onClose, onAsk }: { w: SongWord; k: Knowledge; onClose
 }
 
 /** Getting the AI's song details, line notes and word meanings: copy Nekko's request into any AI app and paste the
- * answer back (no API key needed), or one tap with your API key. `onDone` closes it when it's redoing notes. */
-/** What each line means as a whole, from its own request: one tap with an API key, or copy the request for an AI app
- * and paste the answer back. */
-function LineMeanings({ song }: { song: Song }) {
-  const store = useStore();
-  const key = getAIKey();
-  const model = modelOf(store.settings);
-  const [status, setStatus] = useState("");
+ * answer back. `onDone` closes it when it's redoing notes. */
+
+/** An AI step done by copy and paste: copy Nekko's request into Claude (or any AI app), then paste the answer back.
+ * `onAnswer` reads the answer and throws a plain message when it can't. */
+function CopyPaste({ intro, prompt, onAnswer, placeholder }: { intro: preact.ComponentChildren; prompt: () => string; onAnswer: (text: string) => void; placeholder: string }) {
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
   const [paste, setPaste] = useState("");
-  const ctl = useRef<AbortController | null>(null);
-  const done = (text: string) => {
-    const list = parseMeanings(text);
-    update((s) => saveSong(s, withMeanings(getSong(s, song.id) ?? song, list)));
-  };
-  const run = async () => {
-    setError("");
-    ctl.current = new AbortController();
-    setStatus("Asking…");
-    try {
-      done(await askChat("", [{ role: "user", content: meaningPrompt(song) }], getStore().settings, (t) => setStatus(`Writing (${t.length.toLocaleString()} characters so far)…`), ctl.current.signal, 16000));
-    } catch (e) {
-      setError(`${await aiError(e)} You can still get one line at a time from its panel.`);
-    } finally {
-      ctl.current = null;
-      setStatus("");
-    }
-  };
-  const copy = async () => {
-    setError("");
-    try {
-      await navigator.clipboard.writeText(meaningPrompt(song));
-      setCopied(true);
-    } catch {
-      setError("Couldn't copy. Your browser blocked it.");
-    }
-  };
-  const read = () => {
-    setError("");
-    try {
-      done(paste);
-      setPaste("");
-      setCopied(false);
-    } catch (e) {
-      setError((e as Error).message);
-    }
-  };
-  const have = song.ai?.meanings?.length ?? 0;
-  return (
-    <section class="gap-fill">
-      <p class="hint">{have ? `${have} lines have their meaning. Get the rest:` : "Get what each line means as a whole, shown in the line's panel."}</p>
-      {key &&
-        (status ? (
-          <div class="ai-run">
-            <span>{status}</span>
-            <button class="secondary" onClick={() => ctl.current?.abort()}>
-              Stop
-            </button>
-          </div>
-        ) : (
-          <button class="primary wide" onClick={run}>
-            Get line meanings from Claude ({model.label})
-          </button>
-        ))}
-      <p class="gap-copy">
-        <button class="secondary" onClick={copy}>
-          {copied ? "✓ Copied" : key ? "Or copy the request" : "Copy the request"}
-        </button>{" "}
-        for{" "}
-        <a href="https://claude.ai/new" target="_blank" rel="noopener">
-          Claude
-        </a>{" "}
-        or any AI app, then paste its answer here.
-      </p>
-      {copied && (
-        <>
-          <textarea rows={3} spellcheck={false} placeholder='{ "nekko": 4, "meanings": … }' value={paste} onInput={(e) => setPaste(e.currentTarget.value)} />
-          <button class="primary wide" disabled={!paste.trim()} onClick={read}>
-            Read the answer
-          </button>
-        </>
-      )}
-      {error && <p class="form-error">{error}</p>}
-    </section>
-  );
-}
-
-/** Words the AI's notes skipped: one tap asks Claude for just their meaning in these lines (or copy the request for
- * an AI app and paste its answer back). Until then they show the dictionary meaning. */
-function GapFill({ song, gaps }: { song: Song; gaps: Gap[] }) {
-  const store = useStore();
-  const key = getAIKey();
-  const model = modelOf(store.settings);
-  const [status, setStatus] = useState("");
-  const [error, setError] = useState("");
-  const [copied, setCopied] = useState(false);
-  const [paste, setPaste] = useState("");
-  const ctl = useRef<AbortController | null>(null);
-  const names = gaps.map((g) => g.forms[0]);
-  const prompt = () => gapPrompt(song, gaps);
-  const done = (text: string) => {
-    const more = parseAI(text);
-    update((s) => saveSong(s, withGapAnswer(getSong(s, song.id) ?? song, more, gaps)));
-  };
-
-  const run = async () => {
-    setError("");
-    ctl.current = new AbortController();
-    setStatus("Asking…");
-    try {
-      const text = await askChat("", [{ role: "user", content: prompt() }], getStore().settings, (t) => setStatus(`Writing (${t.length.toLocaleString()} characters so far)…`), ctl.current.signal, 16000);
-      done(text);
-    } catch (e) {
-      setError(await aiError(e));
-    } finally {
-      ctl.current = null;
-      setStatus("");
-    }
-  };
   const copy = async () => {
     setError("");
     try {
@@ -531,39 +390,19 @@ function GapFill({ song, gaps }: { song: Song; gaps: Gap[] }) {
   const read = () => {
     setError("");
     try {
-      done(paste);
+      onAnswer(paste);
       setPaste("");
       setCopied(false);
     } catch (e) {
       setError((e as Error).message);
     }
   };
-
   return (
     <section class="gap-fill">
-      <p class="hint">
-        The AI's notes skipped {gaps.length} {gaps.length === 1 ? "word" : "words"}, so {gaps.length === 1 ? "it shows" : "they show"} the dictionary meaning instead of the meaning in this song:{" "}
-        <span lang="ja">
-          {names.slice(0, 12).join("、")}
-          {names.length > 12 ? "…" : ""}
-        </span>
-      </p>
-      {key &&
-        (status ? (
-          <div class="ai-run">
-            <span>{status}</span>
-            <button class="secondary" onClick={() => ctl.current?.abort()}>
-              Stop
-            </button>
-          </div>
-        ) : (
-          <button class="primary wide" onClick={run}>
-            Get their meanings here from Claude ({model.label})
-          </button>
-        ))}
+      <p class="hint">{intro}</p>
       <p class="gap-copy">
         <button class="secondary" onClick={copy}>
-          {copied ? "✓ Copied" : key ? "Or copy the request" : "Copy the request"}
+          {copied ? "✓ Copied" : "Copy the request"}
         </button>{" "}
         for{" "}
         <a href="https://claude.ai/new" target="_blank" rel="noopener">
@@ -573,7 +412,7 @@ function GapFill({ song, gaps }: { song: Song; gaps: Gap[] }) {
       </p>
       {copied && (
         <>
-          <textarea rows={3} spellcheck={false} placeholder='{ "nekko": 3, "words": … }' value={paste} onInput={(e) => setPaste(e.currentTarget.value)} />
+          <textarea rows={3} spellcheck={false} placeholder={placeholder} value={paste} onInput={(e) => setPaste(e.currentTarget.value)} />
           <button class="primary wide" disabled={!paste.trim()} onClick={read}>
             Read the answer
           </button>
@@ -584,16 +423,52 @@ function GapFill({ song, gaps }: { song: Song; gaps: Gap[] }) {
   );
 }
 
+/** What each line means as a whole, from its own request (copy and paste), shown in each line's panel. */
+function LineMeanings({ song }: { song: Song }) {
+  const have = song.ai?.meanings?.length ?? 0;
+  return (
+    <CopyPaste
+      intro={have ? `${have} lines have their meaning. Get the rest:` : "Get what each line means as a whole, shown when you open a line."}
+      prompt={() => meaningPrompt(song)}
+      placeholder='{ "nekko": 4, "meanings": … }'
+      onAnswer={(text) => {
+        const list = parseMeanings(text);
+        update((s) => saveSong(s, withMeanings(getSong(s, song.id) ?? song, list)));
+      }}
+    />
+  );
+}
+
+/** Words the AI's notes skipped: a short follow-up asks for just their meaning in these lines. Until then they show
+ * the dictionary meaning. */
+function GapFill({ song, gaps }: { song: Song; gaps: Gap[] }) {
+  const names = gaps.map((g) => g.forms[0]);
+  return (
+    <CopyPaste
+      intro={
+        <>
+          The AI's notes skipped {gaps.length} {gaps.length === 1 ? "word" : "words"}, so {gaps.length === 1 ? "it shows" : "they show"} the dictionary meaning instead of the meaning in this song:{" "}
+          <span lang="ja">
+            {names.slice(0, 12).join("、")}
+            {names.length > 12 ? "…" : ""}
+          </span>
+        </>
+      }
+      prompt={() => gapPrompt(song, gaps)}
+      placeholder='{ "nekko": 4, "words": … }'
+      onAnswer={(text) => {
+        const more = parseAI(text);
+        update((s) => saveSong(s, withGapAnswer(getSong(s, song.id) ?? song, more, gaps)));
+      }}
+    />
+  );
+}
+
 function AINotes({ song, words, onDone }: { song: Song; words?: Gap[]; onDone?: () => void }) {
-  const store = useStore();
-  const key = getAIKey();
-  const model = modelOf(store.settings);
   const [notes, setNotes] = useState(song.notes ?? "");
   const [paste, setPaste] = useState("");
-  const [status, setStatus] = useState("");
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
-  const ctl = useRef<AbortController | null>(null);
   const box = useRef<HTMLElement>(null);
   const withNotes = (): Song => ({ ...song, notes: notes.trim() || undefined });
   const save = (s: Song) => update((st) => saveSong(st, s));
@@ -607,46 +482,6 @@ function AINotes({ song, words, onDone }: { song: Song; words?: Gap[]; onDone?: 
     if (onDone) box.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   }, []);
 
-  const run = async () => {
-    setError("");
-    ctl.current = new AbortController();
-    setStatus("Starting…");
-    try {
-      const s = withNotes();
-      const text = await askForNotes(aiPrompt(s, words), getStore().settings, (t, n) => setStatus(t ? `Writing the notes (${t.length.toLocaleString()} characters so far)…` : `Researching the song (${n} ${n === 1 ? "search" : "searches"})…`), ctl.current.signal);
-      let got = withAnswer(s, resolveIds(parseAI(text), words));
-      // The AI sometimes leaves words out of a long list: ask once more for just those.
-      const left = unanswered(got.ai!, words);
-      if (left.length) {
-        save(got);
-        setStatus(`Filling in ${left.length} ${left.length === 1 ? "word" : "words"} the AI skipped…`);
-        try {
-          const more = await askChat("", [{ role: "user", content: gapPrompt(got, left) }], getStore().settings, () => {}, ctl.current.signal, 16000);
-          got = withGapAnswer(got, parseAI(more), left);
-        } catch {
-          // The notes are saved; the page offers to fill the rest.
-        }
-      }
-      // Line meanings are a separate request, so a refusal here never costs the notes.
-      if (!got.ai?.meanings?.length) {
-        save(got);
-        setStatus("Getting what each line means…");
-        try {
-          const text = await askChat("", [{ role: "user", content: meaningPrompt(got) }], getStore().settings, () => {}, ctl.current.signal, 16000);
-          got = withMeanings(got, parseMeanings(text));
-        } catch {
-          // The page offers to get them again.
-        }
-      }
-      save(got);
-      onDone?.();
-    } catch (e) {
-      setError(await aiError(e));
-    } finally {
-      ctl.current = null;
-      setStatus("");
-    }
-  };
   const copy = async () => {
     setError("");
     save(withNotes());
@@ -671,20 +506,6 @@ function AINotes({ song, words, onDone }: { song: Song; words?: Gap[]; onDone?: 
       <h2>{onDone ? "Redo the notes from AI" : "Notes and meanings from AI"}</h2>
       <p class="hint">The AI finds the song (title, who wrote and sang it, when it came out, what it was made for), looks up why it was written, then explains the lines and gives every word's meaning in the song. It never gets to see more than the lyrics you added.</p>
       <textarea rows={2} placeholder="Your own notes or links for the AI (optional)" value={notes} onInput={(e) => setNotes(e.currentTarget.value)} />
-      {key &&
-        (status ? (
-          <div class="ai-run">
-            <span>{status}</span>
-            <button class="secondary" onClick={() => ctl.current?.abort()}>
-              Stop
-            </button>
-          </div>
-        ) : (
-          <button class="primary wide" onClick={run}>
-            Get the notes from Claude ({model.label}, {model.price.split(", ")[1]})
-          </button>
-        ))}
-      {key && <p class="ai-or">Or without using your API key:</p>}
       <ol class="ai-steps">
         <li>
           <button class="secondary" onClick={copy}>
@@ -698,19 +519,14 @@ function AINotes({ song, words, onDone }: { song: Song; words?: Gap[]; onDone?: 
         </li>
         <li>
           Copy the AI's whole answer and paste it here:
-          <textarea rows={3} spellcheck={false} placeholder='{ "nekko": 3, … }' value={paste} onInput={(e) => setPaste(e.currentTarget.value)} />
+          <textarea rows={3} spellcheck={false} placeholder='{ "nekko": 4, … }' value={paste} onInput={(e) => setPaste(e.currentTarget.value)} />
           <button class="primary wide" disabled={!paste.trim()} onClick={read}>
             Read the answer
           </button>
         </li>
-        {!key && (
-          <li class="hint">
-            Or add your Claude API key in <a href={href.settings("app")}>Settings → AI</a> to do this in one tap.
-          </li>
-        )}
       </ol>
       {error && <p class="form-error">{error}</p>}
-      {onDone && !status && (
+      {onDone && (
         <button class="link-button" onClick={onDone}>
           Keep the notes you have
         </button>
@@ -770,17 +586,14 @@ How to answer:
 
 /** The Ask chat: knows the song and the line or word you asked from, and keeps one history per song. */
 function AskChat({ song, from, onClose }: { song: Song; from: AskFrom; onClose: () => void }) {
-  const store = useStore();
-  const key = getAIKey();
   const [log, setLog] = useState<ChatMessage[]>(() => {
     const prev = song.chat ?? [];
     const lastAbout = [...prev].reverse().find((m) => m.about)?.about;
     return lastAbout === from.about ? prev : [...prev, { role: "user", text: "", about: from.about, info: from.info, t: Date.now() }];
   });
   const [draft, setDraft] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [answer, setAnswer] = useState("");
   const [error, setError] = useState("");
-  const ctl = useRef<AbortController | null>(null);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     box.current?.scrollTo(0, box.current.scrollHeight);
@@ -820,47 +633,46 @@ function AskChat({ song, from, onClose }: { song: Song; from: AskFrom; onClose: 
     return out.slice(-16);
   };
 
-  const send = async (text: string) => {
-    text = text.trim();
-    if (!text || busy) return;
-    setError("");
-    const q: ChatMessage = { role: "user", text, t: Date.now() };
-    const msgs = [...log, q];
-    setDraft("");
-    if (!key) {
-      setLog(msgs);
-      persist(msgs);
-      return;
-    }
-    const a: ChatMessage = { role: "assistant", text: "", t: Date.now() };
-    setLog([...msgs, a]);
-    setBusy(true);
-    ctl.current = new AbortController();
+  /** What gets copied for the AI app: how to answer, the song and the line or word, the last few questions and
+   * answers, then the new question. */
+  const request = (msgs: ChatMessage[]) => {
+    const ts = turns(msgs);
+    const q = ts.pop();
+    const before = ts.slice(-6).map((t) => `${t.role === "user" ? "Learner" : "You"}: ${t.content}`).join("\n\n");
+    return `${chatSystem(song)}${before ? `\n\nThe conversation so far:\n\n${before}` : ""}\n\n${q?.content ?? ""}`;
+  };
+  const copy = async (msgs: ChatMessage[]) => {
     try {
-      const answer = await askChat(chatSystem(song), turns(msgs), store.settings, (t) => setLog([...msgs, { ...a, text: t }]), ctl.current.signal);
-      const done = [...msgs, { ...a, text: answer }];
-      setLog(done);
-      persist(done);
-    } catch (e) {
-      setError(await aiError(e));
-      setLog(msgs);
-      persist(msgs);
-    } finally {
-      setBusy(false);
-      ctl.current = null;
+      await navigator.clipboard.writeText(request(msgs));
+      setError("");
+      return true;
+    } catch {
+      setError("Couldn't copy. Your browser blocked it.");
+      return false;
     }
   };
 
-  const copyQuestion = async () => {
-    const last = [...log].reverse().find((m) => m.role === "user" && m.text);
-    const ctx = [...log].reverse().find((m) => m.about)?.info ?? "";
-    try {
-      await navigator.clipboard.writeText(`${chatSystem(song)}\n\n${ctx}\n\nQuestion: ${last?.text ?? draft}`);
-      setError("Copied. Paste it into the Claude app.");
-    } catch {
-      setError("Couldn't copy. Your browser blocked it.");
-    }
+  /** Asking saves your question and copies it, with its context, for Claude (or any AI app). */
+  const send = (text: string) => {
+    text = text.trim();
+    if (!text || waiting) return;
+    const msgs = [...log, { role: "user", text, t: Date.now() } as ChatMessage];
+    setDraft("");
+    setLog(msgs);
+    persist(msgs);
+    copy(msgs);
   };
+  /** The AI app's answer, pasted back, is kept with the song like any other answer. */
+  const addAnswer = () => {
+    const text = answer.trim();
+    if (!text) return;
+    const msgs = [...log, { role: "assistant", text, t: Date.now() } as ChatMessage];
+    setAnswer("");
+    setLog(msgs);
+    persist(msgs);
+  };
+  const lastSaid = [...log].reverse().find((m) => m.text);
+  const waiting = lastSaid?.role === "user";
 
   const lastAbout = [...log].reverse().find((m) => m.about);
   return (
@@ -879,7 +691,6 @@ function AskChat({ song, from, onClose }: { song: Song; from: AskFrom; onClose: 
               <button
                 class="link-button"
                 onClick={() => {
-                  ctl.current?.abort();
                   const fresh: ChatMessage[] = [{ role: "user", text: "", about: from.about, info: from.info, t: Date.now() }];
                   setLog(fresh);
                   persist([]);
@@ -909,22 +720,27 @@ function AskChat({ song, from, onClose }: { song: Song; from: AskFrom; onClose: 
               </div>
             ),
           )}
-          {!key && log.some((m) => m.role === "user" && m.text) && (
+          {waiting && (
             <div class="chat-off">
-              To get answers here, add your Claude API key in <a href={href.settings("app")}>Settings → AI</a>. Or{" "}
-              <button class="link-button" onClick={copyQuestion}>
-                copy the question
-              </button>{" "}
-              to ask in the{" "}
-              <a href="https://claude.ai/new" target="_blank" rel="noopener">
-                Claude app
-              </a>
-              .
+              <p>
+                Your question is copied. Paste it into{" "}
+                <a href="https://claude.ai/new" target="_blank" rel="noopener">
+                  Claude
+                </a>{" "}
+                or any AI app, then paste the answer here.{" "}
+                <button class="link-button" onClick={() => copy(log)}>
+                  Copy it again
+                </button>
+              </p>
+              <textarea rows={3} placeholder="Paste the AI's answer" aria-label="The AI's answer" value={answer} onInput={(e) => setAnswer(e.currentTarget.value)} />
+              <button class="primary wide" disabled={!answer.trim()} onClick={addAnswer}>
+                Add the answer
+              </button>
             </div>
           )}
           {error && <p class="form-error">{error}</p>}
         </div>
-        <div class="sugs">
+        <div class="sugs" hidden={waiting}>
           {SUGGEST[(lastAbout ? (lastAbout.about === "The whole song" ? "song" : lastAbout.about!.startsWith("Line ") ? "line" : "word") : from.kind) as AskFrom["kind"]].map((s) => (
             <button key={s} onClick={() => send(s)}>
               {s}
@@ -951,19 +767,11 @@ function AskChat({ song, from, onClose }: { song: Song; from: AskFrom; onClose: 
               }
             }}
           />
-          {busy ? (
-            <button type="button" class="send" aria-label="Stop" onClick={() => ctl.current?.abort()}>
-              <svg viewBox="0 0 24 24">
-                <rect x="7" y="7" width="10" height="10" rx="1.5" />
-              </svg>
-            </button>
-          ) : (
-            <button class="send" aria-label="Send" disabled={!draft.trim()}>
-              <svg viewBox="0 0 24 24">
-                <path d="M12 19V5M5 12l7-7 7 7" />
-              </svg>
-            </button>
-          )}
+          <button class="send" aria-label="Copy the question" disabled={!draft.trim() || waiting}>
+            <svg viewBox="0 0 24 24">
+              <path d="M12 19V5M5 12l7-7 7 7" />
+            </svg>
+          </button>
         </form>
       </section>
     </>

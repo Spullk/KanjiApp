@@ -1,7 +1,7 @@
 // Songs: lyrics you add (from LRCLIB or pasted), split into words on this device and matched to Nekko's words.
 // The lyrics never go into the repo. Each song lives with your items ("song:<id>"), so it syncs and merges like the
 // rest of your progress. The AI's part (background, line notes, each word's meaning in the song) comes from
-// songAI.ts or from an answer you paste back from an AI app; it never contains the lyrics.
+// an answer you paste back from an AI app (Nekko copies the request for you); it never contains the lyrics.
 
 import { hira, isKanji, type Data, type Word } from "./data";
 import { isAdded, itemInfo, setItemInfo, stageOf, type Store } from "./srs";
@@ -268,7 +268,7 @@ export function withAnswer(song: Song, ai: AIAnswer): Song {
 }
 
 /** The request for the AI: identify and research the song, then notes by line number and a word list, never the
- * lyrics. It works in any AI app that can search the web, and through songAI.ts. */
+ * lyrics. It works in any AI app that can search the web. */
 export function aiPrompt(song: Song, words?: Gap[]): string {
   const listed = !!words?.length;
   const numbered = lyricLines(song)
@@ -401,7 +401,7 @@ export function resolveIds(ai: AIAnswer, words?: Gap[]): AIAnswer {
 }
 
 /** A short follow-up request: the meaning in this song of only the words the first answer skipped, with the lines
- * they're on for context. Works in any AI app and through songAI.ts. */
+ * they're on for context. Works in any AI app. */
 export function gapPrompt(song: Song, gaps: Gap[]): string {
   const all = lyricLines(song);
   const used = [...new Set(gaps.flatMap((g) => g.lines))].sort((a, b) => a - b);
@@ -429,14 +429,6 @@ Answer with one JSON code block and nothing after it, straight in your reply (no
   ]
 }
 \`\`\``;
-}
-
-/** The words on Nekko's list that an answer left out (by id, or by naming the same word). */
-export function unanswered(ai: AIAnswer, words?: Gap[]): Gap[] {
-  if (!words?.length) return [];
-  const ids = new Set(ai.words.map((w) => w.id).filter(Boolean));
-  const bases = new Set(ai.words.map((w) => w.base.replace(/^〜/, "")));
-  return words.filter((w) => !ids.has(w.id) && !bases.has(w.base));
 }
 
 /** The request for what lines mean, as a learner's explanation in the AI's own words. It's separate from the notes,

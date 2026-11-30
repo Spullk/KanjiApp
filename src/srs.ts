@@ -114,8 +114,6 @@ export type Settings = {
   homeGroups?: string[];
   /** The grammar level the placement quiz put you on ("skipped" if you skipped it). Unset: not taken yet. */
   grammarLevel?: "beginner" | "n5" | "n4" | "n3" | "n2" | "skipped";
-  /** The Claude model Songs uses with your own API key. Unset means Sonnet. */
-  aiModel?: "haiku" | "sonnet" | "opus";
 };
 
 /** What you've told Nekko about an item, apart from its cards. */

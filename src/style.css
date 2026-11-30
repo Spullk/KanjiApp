@@ -3043,14 +3043,6 @@ button.danger-outline:disabled {
   font-weight: 600;
   margin: 10px 0 6px;
 }
-.ai-key-row {
-  display: flex;
-  gap: 8px;
-}
-.ai-key-row .text-input {
-  flex: 1;
-  min-width: 0;
-}
 .seg-tabs {
   display: flex;
   gap: 3px;
@@ -3161,11 +3153,6 @@ button.danger-outline:disabled {
   margin: 0;
   overflow-wrap: anywhere;
 }
-.ai-or {
-  margin: 12px 0 0;
-  font-size: 0.9rem;
-  color: var(--muted);
-}
 .song-meta {
   color: var(--muted);
   margin: 2px 0 12px;
@@ -3257,19 +3244,7 @@ button.danger-outline:disabled {
 .gap-fill .gap-copy {
   margin: 0;
 }
-.gap-fill .ai-run {
-  margin-top: 0;
-}
 .gap-copy {
-  color: var(--muted);
-  font-size: 0.92rem;
-}
-.ai-run {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  margin-top: 12px;
   color: var(--muted);
   font-size: 0.92rem;
 }
@@ -3422,9 +3397,6 @@ button.danger-outline:disabled {
 }
 .lpanel .line-meaning {
   font-size: 1rem;
-}
-.line-meaning-get {
-  align-self: flex-start;
 }
 .lpanel .note b,
 .wc-sec > b {
@@ -3654,11 +3626,31 @@ body.no-scroll {
   margin-bottom: 0;
 }
 .chat-off {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
   font-size: 0.88rem;
   color: var(--muted);
   background: var(--card);
   border-radius: 12px;
   padding: 8px 12px;
+}
+.chat-off p {
+  margin: 0;
+}
+.chat-off textarea {
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg);
+  color: var(--text);
+  padding: 8px 10px;
+  font: inherit;
+  font-size: 16px;
+  resize: vertical;
+}
+.sugs[hidden] {
+  display: none;
 }
 .sugs {
   display: flex;
