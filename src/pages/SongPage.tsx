@@ -7,6 +7,7 @@ import { Chips, glossLine } from "../components/bits";
 import {
   aiPrompt,
   analyse,
+  gapPrompt,
   getSong,
   kanjiOf,
   loadTokenizer,
@@ -16,11 +17,14 @@ import {
   saveSong,
   songCoverage,
   songCredits,
+  songGaps,
   songStage,
   tokenizerReady,
   unqueueWord,
   withAnswer,
+  withGapAnswer,
   type ChatMessage,
+  type Gap,
   type Song,
   type SongLine,
   type SongWord,
@@ -66,6 +70,7 @@ export function SongPage({ id }: { id: string }) {
   }, []);
   const k = useMemo(() => knowledge(store, data), [store, data]);
   const result = useMemo(() => (song && tk ? analyse(song, tk, data, dict) : null), [song?.lyrics, song?.ai, tk, data, dict]);
+  const gaps = useMemo(() => (result ? songGaps(result.lines) : []), [result]);
 
   // Remember which Nekko words the song has, so the song list can say how much of it you know.
   useEffect(() => {
@@ -142,15 +147,8 @@ export function SongPage({ id }: { id: string }) {
       </button>
 
       {(!ai || redo) && <AINotes song={song} onDone={ai ? () => setRedo(false) : undefined} />}
-      {result && ai && (result.lineCountOff || result.missing.length > 0) && (
-        <p class="hint">
-          {result.lineCountOff && `The AI counted ${ai.lineCount} lines and Nekko ${lines.filter((l) => !l.gap).length}, so some notes may sit on the wrong line. `}
-          {result.missing.length > 0 &&
-            (dict
-              ? `${result.missing.length} words have no meaning from the AI or the dictionary: ${result.missing.slice(0, 12).join("、")}${result.missing.length > 12 ? "…" : ""}. Redo the AI notes to fill them in.`
-              : "Getting the dictionary for words Nekko doesn't have…")}
-        </p>
-      )}
+      {result && ai && result.lineCountOff && <p class="hint">The AI counted {ai.lineCount} lines and Nekko {lines.filter((l) => !l.gap).length}, so some notes may sit on the wrong line.</p>}
+      {result && ai && !redo && gaps.length > 0 && <GapFill song={song} gaps={gaps} />}
 
       {tkError ? (
         <p class="form-error">
@@ -362,6 +360,100 @@ function WordCard({ w, k, onClose, onAsk }: { w: SongWord; k: Knowledge; onClose
 
 /** Getting the AI's song details, line notes and word meanings: copy Nekko's request into any AI app and paste the
  * answer back (no API key needed), or one tap with your API key. `onDone` closes it when it's redoing notes. */
+/** Words the AI's notes skipped: one tap asks Claude for just their meaning in these lines (or copy the request for
+ * an AI app and paste its answer back). Until then they show the dictionary meaning. */
+function GapFill({ song, gaps }: { song: Song; gaps: Gap[] }) {
+  const store = useStore();
+  const key = getAIKey();
+  const model = modelOf(store.settings);
+  const [status, setStatus] = useState("");
+  const [error, setError] = useState("");
+  const [copied, setCopied] = useState(false);
+  const [paste, setPaste] = useState("");
+  const ctl = useRef<AbortController | null>(null);
+  const names = gaps.map((g) => g.forms[0]);
+  const prompt = () => gapPrompt(song, gaps);
+  const done = (text: string) => update((s) => saveSong(s, withGapAnswer(getSong(s, song.id) ?? song, parseAI(text))));
+
+  const run = async () => {
+    setError("");
+    ctl.current = new AbortController();
+    setStatus("Asking…");
+    try {
+      const text = await askChat("", [{ role: "user", content: prompt() }], getStore().settings, (t) => setStatus(`Writing (${t.length.toLocaleString()} characters so far)…`), ctl.current.signal, 16000);
+      done(text);
+    } catch (e) {
+      setError(await aiError(e));
+    } finally {
+      ctl.current = null;
+      setStatus("");
+    }
+  };
+  const copy = async () => {
+    setError("");
+    try {
+      await navigator.clipboard.writeText(prompt());
+      setCopied(true);
+    } catch {
+      setError("Couldn't copy. Your browser blocked it.");
+    }
+  };
+  const read = () => {
+    setError("");
+    try {
+      done(paste);
+      setPaste("");
+      setCopied(false);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  };
+
+  return (
+    <section class="gap-fill">
+      <p class="hint">
+        The AI's notes skipped {gaps.length} {gaps.length === 1 ? "word" : "words"}, so {gaps.length === 1 ? "it shows" : "they show"} the dictionary meaning instead of the meaning in this song:{" "}
+        <span lang="ja">
+          {names.slice(0, 12).join("、")}
+          {names.length > 12 ? "…" : ""}
+        </span>
+      </p>
+      {key &&
+        (status ? (
+          <div class="ai-run">
+            <span>{status}</span>
+            <button class="secondary" onClick={() => ctl.current?.abort()}>
+              Stop
+            </button>
+          </div>
+        ) : (
+          <button class="primary wide" onClick={run}>
+            Get their meanings here from Claude ({model.label})
+          </button>
+        ))}
+      <p class="gap-copy">
+        <button class="secondary" onClick={copy}>
+          {copied ? "✓ Copied" : key ? "Or copy the request" : "Copy the request"}
+        </button>{" "}
+        for{" "}
+        <a href="https://claude.ai/new" target="_blank" rel="noopener">
+          Claude
+        </a>{" "}
+        or any AI app, then paste its answer here.
+      </p>
+      {copied && (
+        <>
+          <textarea rows={3} spellcheck={false} placeholder='{ "nekko": 3, "words": … }' value={paste} onInput={(e) => setPaste(e.currentTarget.value)} />
+          <button class="primary wide" disabled={!paste.trim()} onClick={read}>
+            Read the answer
+          </button>
+        </>
+      )}
+      {error && <p class="form-error">{error}</p>}
+    </section>
+  );
+}
+
 function AINotes({ song, onDone }: { song: Song; onDone?: () => void }) {
   const store = useStore();
   const key = getAIKey();

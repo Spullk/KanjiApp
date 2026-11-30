@@ -7,7 +7,7 @@ import type { Data } from "../src/data";
 import { addItem, emptyStore, merge, nextToLearn } from "../src/srs";
 import { readFileSync } from "node:fs";
 import { lookupDict, makeDict } from "../src/jmdict";
-import { aiPrompt, analyse, cleanLyrics, findTitle, groupTokens, joinCompounds, matchWord, splitLine, parseAI, queueWord, removeSong, saveSong, songCredits, unqueueWord, withAnswer, type Song, type Token } from "../src/songs";
+import { aiPrompt, analyse, cleanLyrics, findTitle, gapPrompt, groupTokens, joinCompounds, songGaps, withGapAnswer, matchWord, splitLine, parseAI, queueWord, removeSong, saveSong, songCredits, unqueueWord, withAnswer, type Song, type Token } from "../src/songs";
 
 const data = { kanji, radicals, words, sentences: {}, lessons, grammar: {} } as unknown as Data;
 
@@ -148,6 +148,32 @@ describe("keeping words whole", () => {
   it("only joins across a particle when told it may", () => {
     const groups = [[t("今", "名詞")], [t("も", "助詞")]];
     expect(joinCompounds(groups, (f, p) => f === "今も" && !p)).toHaveLength(2);
+  });
+});
+
+describe("filling in what the AI skipped", () => {
+  const lines = [
+    { n: 1, text: "君は纏う", words: [{ s: "君", kind: "word", base: "君", r: "きみ", m: "you" }, { s: "は", kind: "grammar", base: "は", r: "" }, { s: "纏う", kind: "word", base: "纏う", r: "まとう", jm: "to wear" }] },
+    { gap: true },
+    { n: 2, text: "また纏う", words: [{ s: "また", kind: "word", base: "また", r: "" }, { s: "纏う", kind: "word", base: "纏う", r: "まとう" }, { s: "OK", kind: "other", base: "OK", r: "" }] },
+  ] as Parameters<typeof songGaps>[0];
+  const song = { id: "g", title: "t", lyrics: "君は纏う\n\nまた纏う", source: "paste", added: 0, ai: { words: [{ base: "君", m: "you", lines: [1] }] } } as unknown as Song;
+  it("lists each word without an in-context meaning once, with its lines", () => {
+    expect(songGaps(lines)).toEqual([
+      { base: "は", forms: ["は"], lines: [1] },
+      { base: "纏う", forms: ["纏う"], lines: [1, 2] },
+      { base: "また", forms: ["また"], lines: [2] },
+    ]);
+  });
+  it("asks only about those words, with their lines for context", () => {
+    const p = gapPrompt(song, songGaps(lines));
+    expect(p).toContain("- 纏う: line 1, 2");
+    expect(p).toContain("2. また纏う");
+    expect(p).not.toContain("- 君");
+  });
+  it("adds the answer's words, also under a piece the splitter cut oddly", () => {
+    const out = withGapAnswer(song, { words: [{ base: "纏う", m: "to wrap oneself in", lines: [1, 2] }, { base: "ふくれ面", part: "ふくれ", m: "pout", lines: [2] } as never] });
+    expect(out.ai!.words.map((w) => w.base)).toEqual(["君", "纏う", "ふくれ面", "ふくれ"]);
   });
 });
 

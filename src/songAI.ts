@@ -93,15 +93,16 @@ export async function askForNotes(prompt: string, settings: Settings, onProgress
   return text;
 }
 
-/** One answer in the Ask chat, streamed into `onText` (the whole answer so far). */
-export async function askChat(system: string, turns: { role: "user" | "assistant"; content: string }[], settings: Settings, onText: (text: string) => void, signal: AbortSignal): Promise<string> {
+/** One answer in the Ask chat, streamed into `onText` (the whole answer so far). Also used for the short follow-up
+ * that fills in words the notes skipped (songs.ts gapPrompt). */
+export async function askChat(system: string, turns: { role: "user" | "assistant"; content: string }[], settings: Settings, onText: (text: string) => void, signal: AbortSignal, maxTokens = 4000): Promise<string> {
   const c = await client();
   const model = modelOf(settings).id;
   let text = "";
   const stream = c.beta.messages.stream(
     {
       model,
-      max_tokens: 4000,
+      max_tokens: maxTokens,
       system,
       output_config: { effort: "low" },
       messages: turns,

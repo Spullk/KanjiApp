@@ -2972,7 +2972,8 @@ button.danger-outline:disabled {
 }
 .song-paste textarea,
 .ai-notes textarea,
-.ai-steps textarea {
+.ai-steps textarea,
+.gap-fill textarea {
   width: 100%;
   border: 1px solid var(--line);
   border-radius: 12px;
@@ -3095,6 +3096,28 @@ button.danger-outline:disabled {
 }
 .ai-steps .wide {
   margin-top: 8px;
+}
+/* Words the AI's notes skipped, with a way to ask for just those. */
+.gap-fill {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 12px 14px;
+  margin: 0 0 18px;
+}
+.gap-fill .hint,
+.gap-fill .gap-copy {
+  margin: 0;
+}
+.gap-fill .ai-run {
+  margin-top: 0;
+}
+.gap-copy {
+  color: var(--muted);
+  font-size: 0.92rem;
 }
 .ai-run {
   display: flex;

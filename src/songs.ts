@@ -333,6 +333,7 @@ The title and artist above may be romaji, a translation, a page title or missing
     { "base": "", "r": "", "sung": "", "pos": "", "m": "", "dict": "", "lines": [1] }
   ]
 }
+
 \`\`\`
 
 Rules:
@@ -347,6 +348,68 @@ Rules:
 ${numbered}
 >>>`;
 }
+
+/** A word on the song page that has no meaning from the AI for this song yet, with every line it's on. */
+export type Gap = { base: string; forms: string[]; lines: number[] };
+
+/** Words and grammar pieces the AI gave no in-context meaning for (English words, names and punctuation aside). */
+export function songGaps(lines: SongLine[]): Gap[] {
+  const by = new Map<string, Gap>();
+  for (const l of lines) {
+    if (l.gap) continue;
+    for (const w of l.words) {
+      if ((w.kind !== "word" && w.kind !== "grammar") || w.m) continue;
+      const g = by.get(w.base) ?? { base: w.base, forms: [], lines: [] };
+      if (!g.forms.includes(w.s)) g.forms.push(w.s);
+      if (!g.lines.includes(l.n)) g.lines.push(l.n);
+      by.set(w.base, g);
+    }
+  }
+  return [...by.values()];
+}
+
+/** A short follow-up request: the meaning in this song of only the words the first answer skipped, with the lines
+ * they're on for context. Works in any AI app and through songAI.ts. */
+export function gapPrompt(song: Song, gaps: Gap[]): string {
+  const all = lyricLines(song);
+  const used = [...new Set(gaps.flatMap((g) => g.lines))].sort((a, b) => a - b);
+  const info = song.ai?.song;
+  const list = gaps.map((g) => `- ${g.base}${g.forms.some((f) => f !== g.base) ? ` (written ${g.forms.join("、")})` : ""}: line ${g.lines.join(", ")}`).join("\n");
+  return `You're helping someone learn Japanese with a song in the app Nekko. Nekko already has notes for this song, but these words and grammar pieces still need their meaning **as used in these lines**. Nekko shows the lyrics itself, so **never write the lyrics out in your answer** and never translate a whole line. Nekko reads your answer automatically, so follow the format exactly.
+
+**Song:** ${info?.title || song.title}${info?.artist || song.artist ? ` by ${info?.artist || song.artist}` : ""}
+${info?.background ? `**About it:** ${info.background}\n` : ""}
+**The lines these words are on** (numbered as in the song):
+${used.map((n) => `${n}. ${all[n - 1] ?? ""}`).join("\n")}
+
+**Words that need a meaning:**
+${list}
+
+For each word give its meaning in this song, in the context of its line: what it means here, not a list of dictionary senses. If a word is used differently on different lines, give each use its own entry with its own lines. If the word splitter cut something oddly (a piece that isn't really a word on its own), give the whole word it belongs to as "base", and the piece as it's written in "part".
+
+Answer with one JSON code block and nothing after it, straight in your reply (not in a file, canvas or artifact), in this shape:
+
+\`\`\`json
+{
+  "nekko": 3,
+  "words": [
+    { "base": "dictionary form or grammar pattern", "part": "", "r": "reading in hiragana", "sung": "", "pos": "noun, verb, adjective, adverb, pronoun, expression, particle, grammar, name or other", "m": "what it means here, short", "dict": "a short general dictionary meaning", "lines": [1] }
+  ]
+}
+\`\`\``;
+}
+
+/** Adds the follow-up answer's words to the song's AI answer. An entry for a piece the splitter cut oddly ("part")
+ * is also listed under that piece, so the song page finds it. */
+export function withGapAnswer(song: Song, more: AIAnswer): Song {
+  if (!song.ai) return song;
+  const extra = more.words.flatMap((w) => {
+    const part = (w as AIWord & { part?: string }).part?.trim();
+    return part && part !== w.base ? [w, { ...w, base: part }] : [w];
+  });
+  return { ...song, ai: { ...song.ai, words: [...song.ai.words, ...extra] } };
+}
+
 
 // ---------------------------------------------------------------- the word splitter
 
