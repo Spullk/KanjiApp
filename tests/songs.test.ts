@@ -7,7 +7,7 @@ import type { Data } from "../src/data";
 import { addItem, emptyStore, merge, nextToLearn } from "../src/srs";
 import { readFileSync } from "node:fs";
 import { lookupDict, makeDict } from "../src/jmdict";
-import { aiPrompt, analyse, cleanLyrics, findTitle, gapPrompt, groupTokens, joinCompounds, songGaps, withGapAnswer, matchWord, splitLine, parseAI, queueWord, removeSong, saveSong, songCredits, unqueueWord, withAnswer, type Song, type Token } from "../src/songs";
+import { aiPrompt, analyse, cleanLyrics, findTitle, gapPrompt, groupTokens, joinCompounds, resolveIds, songGaps, songWords, unanswered, withGapAnswer, matchWord, splitLine, parseAI, queueWord, removeSong, saveSong, songCredits, unqueueWord, withAnswer, type Song, type Token } from "../src/songs";
 
 const data = { kanji, radicals, words, sentences: {}, lessons, grammar: {} } as unknown as Data;
 
@@ -160,20 +160,42 @@ describe("filling in what the AI skipped", () => {
   const song = { id: "g", title: "t", lyrics: "君は纏う\n\nまた纏う", source: "paste", added: 0, ai: { words: [{ base: "君", m: "you", lines: [1] }] } } as unknown as Song;
   it("lists each word without an in-context meaning once, with its lines", () => {
     expect(songGaps(lines)).toEqual([
-      { base: "は", forms: ["は"], lines: [1] },
-      { base: "纏う", forms: ["纏う"], lines: [1, 2] },
-      { base: "また", forms: ["また"], lines: [2] },
+      { id: "w1", base: "は", r: "", forms: ["は"], lines: [1] },
+      { id: "w2", base: "纏う", r: "まとう", forms: ["纏う"], lines: [1, 2] },
+      { id: "w3", base: "また", r: "", forms: ["また"], lines: [2] },
+    ]);
+    expect(songWords(lines).map((w) => w.base)).toEqual(["君", "は", "纏う", "また"]);
+  });
+  it("sends Nekko's own numbered words with the main request", () => {
+    const p = aiPrompt(song, songWords(lines));
+    expect(p).toContain("w3 纏う (まとう): line 1, 2");
+    expect(p).toContain('"nekko": 4');
+    expect(p).toContain("every id");
+    expect(aiPrompt(song)).not.toContain("every id");
+  });
+  it("matches answers to Nekko's words by id, whatever form the AI wrote", () => {
+    const words = [{ id: "w1", base: "ふくれる", r: "ふくれ", forms: ["ふくれ"], lines: [1] }, { id: "w2", base: "は", r: "", forms: ["は"], lines: [1, 3] }];
+    const ai = resolveIds({ words: [{ id: "w1", base: "ふくれ面", r: "ふくれっつら", m: "pouty face" }, { id: "w2", base: "〜は", m: "topic", lines: [3] }, { base: "〜ている", m: "ongoing" }] }, words);
+    expect(ai.words.map((w) => [w.base, w.lines])).toEqual([
+      ["ふくれ面", undefined],
+      ["ふくれる", [1]],
+      ["は", [3]],
+      ["〜ている", undefined],
     ]);
   });
   it("asks only about those words, with their lines for context", () => {
     const p = gapPrompt(song, songGaps(lines));
-    expect(p).toContain("- 纏う: line 1, 2");
+    expect(p).toContain("- w2 纏う (まとう): line 1, 2");
     expect(p).toContain("2. また纏う");
     expect(p).not.toContain("- 君");
   });
-  it("adds the answer's words, also under a piece the splitter cut oddly", () => {
-    const out = withGapAnswer(song, { words: [{ base: "纏う", m: "to wrap oneself in", lines: [1, 2] }, { base: "ふくれ面", part: "ふくれ", m: "pout", lines: [2] } as never] });
-    expect(out.ai!.words.map((w) => w.base)).toEqual(["君", "纏う", "ふくれ面", "ふくれ"]);
+  it("finds the words an answer left out", () => {
+    const words = songWords(lines);
+    expect(unanswered({ words: [{ id: "w1", base: "君" }, { base: "纏う" }] }, words).map((w) => w.base)).toEqual(["は", "また"]);
+  });
+  it("adds the answer's words to the song", () => {
+    const out = withGapAnswer(song, { words: [{ id: "w2", base: "纏う", m: "to wrap oneself in", lines: [1, 2] }] }, songGaps(lines));
+    expect(out.ai!.words.map((w) => w.base)).toEqual(["君", "纏う"]);
   });
 });
 

@@ -18,6 +18,9 @@ import {
   songCoverage,
   songCredits,
   songGaps,
+  songWords,
+  resolveIds,
+  unanswered,
   songStage,
   tokenizerReady,
   unqueueWord,
@@ -146,7 +149,7 @@ export function SongPage({ id }: { id: string }) {
         {ASK}Ask about this song
       </button>
 
-      {(!ai || redo) && <AINotes song={song} onDone={ai ? () => setRedo(false) : undefined} />}
+      {(!ai || redo) && <AINotes song={song} words={result ? songWords(result.lines) : undefined} onDone={ai ? () => setRedo(false) : undefined} />}
       {result && ai && result.lineCountOff && <p class="hint">The AI counted {ai.lineCount} lines and Nekko {lines.filter((l) => !l.gap).length}, so some notes may sit on the wrong line.</p>}
       {result && ai && !redo && gaps.length > 0 && <GapFill song={song} gaps={gaps} />}
 
@@ -373,7 +376,10 @@ function GapFill({ song, gaps }: { song: Song; gaps: Gap[] }) {
   const ctl = useRef<AbortController | null>(null);
   const names = gaps.map((g) => g.forms[0]);
   const prompt = () => gapPrompt(song, gaps);
-  const done = (text: string) => update((s) => saveSong(s, withGapAnswer(getSong(s, song.id) ?? song, parseAI(text))));
+  const done = (text: string) => {
+    const more = parseAI(text);
+    update((s) => saveSong(s, withGapAnswer(getSong(s, song.id) ?? song, more, gaps)));
+  };
 
   const run = async () => {
     setError("");
@@ -454,7 +460,7 @@ function GapFill({ song, gaps }: { song: Song; gaps: Gap[] }) {
   );
 }
 
-function AINotes({ song, onDone }: { song: Song; onDone?: () => void }) {
+function AINotes({ song, words, onDone }: { song: Song; words?: Gap[]; onDone?: () => void }) {
   const store = useStore();
   const key = getAIKey();
   const model = modelOf(store.settings);
@@ -468,7 +474,7 @@ function AINotes({ song, onDone }: { song: Song; onDone?: () => void }) {
   const withNotes = (): Song => ({ ...song, notes: notes.trim() || undefined });
   const save = (s: Song) => update((st) => saveSong(st, s));
   const done = (s: Song, text: string) => {
-    save(withAnswer(s, parseAI(text)));
+    save(withAnswer(s, resolveIds(parseAI(text), words)));
     onDone?.();
   };
 
@@ -483,8 +489,22 @@ function AINotes({ song, onDone }: { song: Song; onDone?: () => void }) {
     setStatus("Starting…");
     try {
       const s = withNotes();
-      const text = await askForNotes(aiPrompt(s), getStore().settings, (t, n) => setStatus(t ? `Writing the notes (${t.length.toLocaleString()} characters so far)…` : `Researching the song (${n} ${n === 1 ? "search" : "searches"})…`), ctl.current.signal);
-      done(s, text);
+      const text = await askForNotes(aiPrompt(s, words), getStore().settings, (t, n) => setStatus(t ? `Writing the notes (${t.length.toLocaleString()} characters so far)…` : `Researching the song (${n} ${n === 1 ? "search" : "searches"})…`), ctl.current.signal);
+      let got = withAnswer(s, resolveIds(parseAI(text), words));
+      // The AI sometimes leaves words out of a long list: ask once more for just those.
+      const left = unanswered(got.ai!, words);
+      if (left.length) {
+        save(got);
+        setStatus(`Filling in ${left.length} ${left.length === 1 ? "word" : "words"} the AI skipped…`);
+        try {
+          const more = await askChat("", [{ role: "user", content: gapPrompt(got, left) }], getStore().settings, () => {}, ctl.current.signal, 16000);
+          got = withGapAnswer(got, parseAI(more), left);
+        } catch {
+          // The notes are saved; the page offers to fill the rest.
+        }
+      }
+      save(got);
+      onDone?.();
     } catch (e) {
       setError(await aiError(e));
     } finally {
@@ -496,7 +516,7 @@ function AINotes({ song, onDone }: { song: Song; onDone?: () => void }) {
     setError("");
     save(withNotes());
     try {
-      await navigator.clipboard.writeText(aiPrompt(withNotes()));
+      await navigator.clipboard.writeText(aiPrompt(withNotes(), words));
       setCopied(true);
     } catch {
       setError("Couldn't copy. Your browser blocked it.");

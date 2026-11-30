@@ -11,7 +11,8 @@ import { lookupDict, type Dict } from "./jmdict";
 // ---------------------------------------------------------------- types
 
 /** One entry of the AI's word list: a word or grammar piece, in dictionary form, with the lines it's on. */
-export type AIWord = { base: string; r?: string; sung?: string; pos?: string; m?: string; dict?: string; lines?: number[] };
+/** `id` answers a word on the list Nekko sent ("w1"). */
+export type AIWord = { id?: string; base: string; r?: string; sung?: string; pos?: string; m?: string; dict?: string; lines?: number[] };
 
 /** What the AI found out about the song (prompt version 3 adds everything after "artist"). Empty means unknown. */
 export type SongInfo = {
@@ -265,7 +266,8 @@ export function withAnswer(song: Song, ai: AIAnswer): Song {
 
 /** The request for the AI: identify and research the song, then notes by line number and a word list, never the
  * lyrics. It works in any AI app that can search the web, and through songAI.ts. */
-export function aiPrompt(song: Song): string {
+export function aiPrompt(song: Song, words?: Gap[]): string {
+  const listed = !!words?.length;
   const numbered = lyricLines(song)
     .map((l, i) => `${i + 1}. ${l}`)
     .join("\n");
@@ -292,7 +294,13 @@ The title and artist above may be romaji, a translation, a page title or missing
 
 **Step 4: line notes.** Add a note for each line where the learner would miss something: wordplay, slang, a double meaning, a cultural reference, a link to the source story, unusual grammar, or what the writer said about it. Skip lines that need no explanation. Write each note in your own words. You may name a single word or a short phrase from the line, but never quote or translate the whole line.
 
-**Step 5: word list.** List every word and grammar piece in the lyrics, once each, so that nothing in any line is left without a definition: nouns, verbs, adjectives, adverbs, pronouns, set expressions, every particle (は, が, を, に, の, さ, けど …), every verb and adjective ending (た, ない, て, ている, たい, potential, volitional …), casual forms (てる, ら抜き) and grammar patterns (ように, てしまう, かのような). Give words in dictionary form and grammar as the pattern (〜ている). When one particle is used in clearly different ways, give each use its own entry (の for 'of' and の as a sentence ending). Leave out only English words, romaji and punctuation. Before answering, go through every line piece by piece and check that each piece is covered. For each entry give:
+${listed ? `**Step 5: word meanings.** Nekko has already split the lyrics into the words and grammar pieces below. Each has an id, its dictionary form, its reading as written, and the lines it's on. Give an entry for **every id**, in order, with none left out, even the obvious ones (particles, endings, common words): Nekko shows exactly these, so a missing id is a word the learner can't look up. If Nekko split something wrongly (a piece that's really part of a bigger word, like ふくれ + 面し for ふくれ面), still answer that id, with "base" set to the whole word and the whole word's meaning. Then add entries without an id for grammar patterns that span several pieces (〜ている, かのような, てしまう) and set expressions. When one id is used in clearly different ways on different lines, give it one entry per use, each with its own lines. For each entry give:
+- "id": the id from the list (leave it out for an added pattern or expression)
+
+**Nekko's words:**
+${words!.map((w) => `${w.id} ${w.base}${w.r && w.r !== w.base ? ` (${w.r})` : ""}${w.forms.some((f) => f !== w.base) ? `, written ${w.forms.join("、")}` : ""}: line ${w.lines.join(", ")}`).join("\n")}
+
+Each entry also has:` : `**Step 5: word list.** List every word and grammar piece in the lyrics, once each, so that nothing in any line is left without a definition: nouns, verbs, adjectives, adverbs, pronouns, set expressions, every particle (は, が, を, に, の, さ, けど …), every verb and adjective ending (た, ない, て, ている, たい, potential, volitional …), casual forms (てる, ら抜き) and grammar patterns (ように, てしまう, かのような). Give words in dictionary form and grammar as the pattern (〜ている). When one particle is used in clearly different ways, give each use its own entry (の for 'of' and の as a sentence ending). Leave out only English words, romaji and punctuation. Before answering, go through every line piece by piece and check that each piece is covered. For each entry give:`}
 - "base": dictionary form, as usually written in a dictionary (歩いた → 歩く), or the grammar pattern
 - "r": its normal reading in hiragana (katakana for katakana words)
 - "sung": only if the song clearly sings it with an unusual reading (運命 sung さだめ, 地球 sung ほし), that reading; else "". Check official lyrics with furigana if you can.
@@ -305,7 +313,7 @@ The title and artist above may be romaji, a translation, a page title or missing
 
 \`\`\`json
 {
-  "nekko": 3,
+  "nekko": ${listed ? 4 : 3},
   "song": {
     "title": "official title in Japanese",
     "titleReading": "",
@@ -330,7 +338,7 @@ The title and artist above may be romaji, a translation, a page title or missing
     { "line": 1, "note": "" }
   ],
   "words": [
-    { "base": "", "r": "", "sung": "", "pos": "", "m": "", "dict": "", "lines": [1] }
+    { ${listed ? '"id": "w1", ' : ""}"base": "", "r": "", "sung": "", "pos": "", "m": "", "dict": "", "lines": [1] }
   ]
 }
 
@@ -349,23 +357,44 @@ ${numbered}
 >>>`;
 }
 
-/** A word on the song page that has no meaning from the AI for this song yet, with every line it's on. */
-export type Gap = { base: string; forms: string[]; lines: number[] };
+/** A word Nekko found in the song, numbered for the AI ("w1"), with its reading as first written and every line
+ * it's on. Nekko sends this list with its requests so the AI answers for exactly the words the page shows. */
+export type Gap = { id: string; base: string; r: string; forms: string[]; lines: number[] };
 
-/** Words and grammar pieces the AI gave no in-context meaning for (English words, names and punctuation aside). */
-export function songGaps(lines: SongLine[]): Gap[] {
+/** Every word and grammar piece on the song page, once each (English words, names and punctuation aside), or with
+ * `onlyGaps` only those the AI gave no in-context meaning for. */
+export function songWords(lines: SongLine[], onlyGaps = false): Gap[] {
   const by = new Map<string, Gap>();
   for (const l of lines) {
     if (l.gap) continue;
     for (const w of l.words) {
-      if ((w.kind !== "word" && w.kind !== "grammar") || w.m) continue;
-      const g = by.get(w.base) ?? { base: w.base, forms: [], lines: [] };
+      if ((w.kind !== "word" && w.kind !== "grammar") || (onlyGaps && w.m)) continue;
+      const key = `${w.base}|${w.wid ?? ""}`;
+      const g = by.get(key) ?? { id: `w${by.size + 1}`, base: w.base, r: w.r, forms: [], lines: [] };
       if (!g.forms.includes(w.s)) g.forms.push(w.s);
       if (!g.lines.includes(l.n)) g.lines.push(l.n);
-      by.set(w.base, g);
+      by.set(key, g);
     }
   }
   return [...by.values()];
+}
+
+export const songGaps = (lines: SongLine[]) => songWords(lines, true);
+
+/** Puts Nekko's own word back on each answer that names an id from the list Nekko sent, so the song page finds it
+ * whatever form the AI wrote it in. When the AI named a bigger word (ふくれ面 for Nekko's piece ふくれ), its entry
+ * is kept as well, so the next split keeps that word whole. */
+export function resolveIds(ai: AIAnswer, words?: Gap[]): AIAnswer {
+  if (!words?.length) return ai;
+  const byId = new Map(words.map((w) => [w.id, w]));
+  const out = ai.words.flatMap((w) => {
+    const g = typeof w.id === "string" ? byId.get(w.id) : undefined;
+    if (!g) return [w];
+    const lines = Array.isArray(w.lines) && w.lines.some((n) => g.lines.includes(n)) ? w.lines.filter((n) => g.lines.includes(n)) : g.lines;
+    const ours = { ...w, base: g.base, r: w.r || g.r, lines };
+    return w.base && w.base.replace(/^〜/, "") !== g.base ? [w, ours] : [ours];
+  });
+  return { ...ai, words: out };
 }
 
 /** A short follow-up request: the meaning in this song of only the words the first answer skipped, with the lines
@@ -374,7 +403,7 @@ export function gapPrompt(song: Song, gaps: Gap[]): string {
   const all = lyricLines(song);
   const used = [...new Set(gaps.flatMap((g) => g.lines))].sort((a, b) => a - b);
   const info = song.ai?.song;
-  const list = gaps.map((g) => `- ${g.base}${g.forms.some((f) => f !== g.base) ? ` (written ${g.forms.join("、")})` : ""}: line ${g.lines.join(", ")}`).join("\n");
+  const list = gaps.map((g) => `- ${g.id} ${g.base}${g.r && g.r !== g.base ? ` (${g.r})` : ""}${g.forms.some((f) => f !== g.base) ? `, written ${g.forms.join("、")}` : ""}: line ${g.lines.join(", ")}`).join("\n");
   return `You're helping someone learn Japanese with a song in the app Nekko. Nekko already has notes for this song, but these words and grammar pieces still need their meaning **as used in these lines**. Nekko shows the lyrics itself, so **never write the lyrics out in your answer** and never translate a whole line. Nekko reads your answer automatically, so follow the format exactly.
 
 **Song:** ${info?.title || song.title}${info?.artist || song.artist ? ` by ${info?.artist || song.artist}` : ""}
@@ -385,29 +414,32 @@ ${used.map((n) => `${n}. ${all[n - 1] ?? ""}`).join("\n")}
 **Words that need a meaning:**
 ${list}
 
-For each word give its meaning in this song, in the context of its line: what it means here, not a list of dictionary senses. If a word is used differently on different lines, give each use its own entry with its own lines. If the word splitter cut something oddly (a piece that isn't really a word on its own), give the whole word it belongs to as "base", and the piece as it's written in "part".
+Give an entry for **every id**, with none left out: its meaning in this song, in the context of its line, not a list of dictionary senses. If a word is used differently on different lines, give each use its own entry with the same id and its own lines. If Nekko's word splitter cut something oddly (a piece that isn't really a word on its own, like ふくれ + 面し for ふくれ面), still answer that id, with "base" set to the whole word and the whole word's meaning.
 
 Answer with one JSON code block and nothing after it, straight in your reply (not in a file, canvas or artifact), in this shape:
 
 \`\`\`json
 {
-  "nekko": 3,
+  "nekko": 4,
   "words": [
-    { "base": "dictionary form or grammar pattern", "part": "", "r": "reading in hiragana", "sung": "", "pos": "noun, verb, adjective, adverb, pronoun, expression, particle, grammar, name or other", "m": "what it means here, short", "dict": "a short general dictionary meaning", "lines": [1] }
+    { "id": "w1", "base": "dictionary form or grammar pattern", "r": "reading in hiragana", "sung": "", "pos": "noun, verb, adjective, adverb, pronoun, expression, particle, grammar, name or other", "m": "what it means here, short", "dict": "a short general dictionary meaning", "lines": [1] }
   ]
 }
 \`\`\``;
 }
 
-/** Adds the follow-up answer's words to the song's AI answer. An entry for a piece the splitter cut oddly ("part")
- * is also listed under that piece, so the song page finds it. */
-export function withGapAnswer(song: Song, more: AIAnswer): Song {
+/** The words on Nekko's list that an answer left out (by id, or by naming the same word). */
+export function unanswered(ai: AIAnswer, words?: Gap[]): Gap[] {
+  if (!words?.length) return [];
+  const ids = new Set(ai.words.map((w) => w.id).filter(Boolean));
+  const bases = new Set(ai.words.map((w) => w.base.replace(/^〜/, "")));
+  return words.filter((w) => !ids.has(w.id) && !bases.has(w.base));
+}
+
+/** Adds the follow-up answer's words to the song's AI answer, matched to the words Nekko asked about. */
+export function withGapAnswer(song: Song, more: AIAnswer, gaps?: Gap[]): Song {
   if (!song.ai) return song;
-  const extra = more.words.flatMap((w) => {
-    const part = (w as AIWord & { part?: string }).part?.trim();
-    return part && part !== w.base ? [w, { ...w, base: part }] : [w];
-  });
-  return { ...song, ai: { ...song.ai, words: [...song.ai.words, ...extra] } };
+  return { ...song, ai: { ...song.ai, words: [...song.ai.words, ...resolveIds(more, gaps).words] } };
 }
 
 
