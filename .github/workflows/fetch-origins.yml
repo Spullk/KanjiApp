@@ -1,0 +1,51 @@
+name: Fetch origins
+
+# Downloads each kanji's "Glyph origin" from Wiktionary into scripts/origins/wiktionary.json (scripts/fetch_origins.py)
+# and commits it, then starts "Build data" so the origin notes pick it up.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "41 3 1 * *" # the 1st of each month, 03:41 UTC, before Build data
+  push:
+    branches: [main]
+    paths:
+      - "scripts/fetch_origins.py"
+      - ".github/workflows/fetch-origins.yml"
+
+concurrency:
+  group: fetch-origins
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Fetch origins
+        run: python scripts/fetch_origins.py
+
+      - name: Commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add scripts/origins
+          if git diff --cached --quiet; then
+            echo "Origins unchanged"
+          else
+            git commit -m "Fetch origins"
+            git pull --rebase
+            git push
+            gh workflow run build-data.yml --ref main
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
