@@ -466,7 +466,13 @@ export function dueAt(c: StoredCard): number {
   return c.state === State.Review ? startOfDay(c.due) : c.due;
 }
 
-/** Cards due by `until`, learning cards first, then the most overdue. None while on vacation. */
+// Cards just learned (never answered yet) come first, while what you learned is fresh; then the reviews; then
+// cards back from a learning step a few minutes after their first answer (Lucas, 2026-11-30).
+function order(c: StoredCard): number {
+  return c.state === State.New ? 0 : c.state === State.Review ? 1 : 2;
+}
+
+/** Cards due by `until`: just learned, then reviews, then learning steps (see order), each the most overdue first. None while on vacation. */
 export function dueCards(store: Store, until = Date.now()): string[] {
   if (store.settings.vacation) return [];
   // This runs on every render of the tab bar, Home and Review, so it makes one pass over the cards and asks
@@ -485,11 +491,7 @@ export function dueCards(store: Store, until = Date.now()): string[] {
     if (on) due.push([id, c]);
   }
   return due
-    .sort(([, a], [, b]) => {
-      const al = a.state === State.Review ? 1 : 0;
-      const bl = b.state === State.Review ? 1 : 0;
-      return al - bl || dueAt(a) - dueAt(b) || a.due - b.due;
-    })
+    .sort(([, a], [, b]) => order(a) - order(b) || dueAt(a) - dueAt(b) || a.due - b.due)
     .map(([id]) => id);
 }
 

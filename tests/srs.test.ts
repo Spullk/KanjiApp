@@ -20,7 +20,18 @@ describe("srs", () => {
     s.cards[learn] = { ...s.cards[learn], state: State.Learning, due: evening };
     expect(dueAt(s.cards[review])).toBe(new Date(2026, 10, 30).getTime());
     expect(dueCards(s, morning)).toEqual([review]);
-    expect(dueCards(s, evening)).toEqual([learn, review]);
+    expect(dueCards(s, evening)).toEqual([review, learn]);
+  });
+
+  it("asks just-learned cards before reviews, and learning steps after them", () => {
+    const s = emptyStore();
+    addItem(s, "kanji", "語", 1000);
+    addItem(s, "kanji", "日", 1000);
+    const [fresh, review, step, review2] = ["kanji:語:meaning", "kanji:語:reading", "kanji:日:meaning", "kanji:日:reading"];
+    s.cards[review] = { ...s.cards[review], state: State.Review, scheduled_days: 3, due: 0 };
+    s.cards[review2] = { ...s.cards[review2], state: State.Review, scheduled_days: 3, due: 0 };
+    s.cards[step] = { ...s.cards[step], state: State.Learning, due: 0 };
+    expect(dueCards(s, DAY)).toEqual([fresh, review, review2, step]);
   });
 
   it("adds an item's cards, due immediately", () => {
