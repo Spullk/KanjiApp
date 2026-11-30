@@ -188,6 +188,9 @@ def parse(text):
     return kind, parts, note
 
 
+VARIANTS = {"叱": "𠮟"}
+
+
 def main():
     kanji = json.loads((ROOT / "data" / "kanji.json").read_text(encoding="utf-8"))
     radicals = json.loads((ROOT / "data" / "radicals.json").read_text(encoding="utf-8"))
@@ -268,11 +271,13 @@ def main():
                 e["r"] = shared[0]
 
     for c, (form, text) in sw.items():
-        if "本闕" in text:  # the entry's text is lost
+        # The Shuowen writes 叱 where the Jōyō list (and a fresh KANJIDIC) has 𠮟; anything else not taught is skipped.
+        k = c if c in out else VARIANTS.get(c, c)
+        if k not in out or "本闕" in text:  # not a Nekko kanji, or the entry's text is lost
             continue
-        out[c]["sw"] = [form, text]
+        out[k]["sw"] = [form, text]
         if c in en:
-            out[c]["en"] = en[c]
+            out[k]["en"] = en[c]
 
     dest = ROOT / "data" / "origins.json"
     dest.write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
