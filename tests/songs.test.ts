@@ -7,7 +7,7 @@ import type { Data } from "../src/data";
 import { addItem, emptyStore, merge, nextToLearn } from "../src/srs";
 import { readFileSync } from "node:fs";
 import { lookupDict, makeDict } from "../src/jmdict";
-import { aiPrompt, analyse, cleanLyrics, findTitle, gapPrompt, groupTokens, joinCompounds, resolveIds, songGaps, songWords, unanswered, withGapAnswer, matchWord, splitLine, parseAI, queueWord, removeSong, saveSong, songCredits, unqueueWord, withAnswer, type Song, type Token } from "../src/songs";
+import { aiPrompt, analyse, cleanLyrics, findTitle, gapPrompt, groupTokens, joinCompounds, resolveIds, songGaps, songWords, unanswered, withGapAnswer, meaningPrompt, parseMeanings, withMeanings, matchWord, splitLine, parseAI, queueWord, removeSong, saveSong, songCredits, unqueueWord, withAnswer, type Song, type Token } from "../src/songs";
 
 const data = { kanji, radicals, words, sentences: {}, lessons, grammar: {} } as unknown as Data;
 
@@ -196,6 +196,29 @@ describe("filling in what the AI skipped", () => {
   it("adds the answer's words to the song", () => {
     const out = withGapAnswer(song, { words: [{ id: "w2", base: "纏う", m: "to wrap oneself in", lines: [1, 2] }] }, songGaps(lines));
     expect(out.ai!.words.map((w) => w.base)).toEqual(["君", "纏う"]);
+  });
+});
+
+describe("line meanings", () => {
+  const song = { id: "m", title: "t", lyrics: "一\n二\n\n三\n四", source: "paste", added: 0, ai: { words: [], notes: [{ line: 2, note: "a pun" }] } } as unknown as Song;
+  it("asks about every line, or one line with its neighbours for context", () => {
+    expect(meaningPrompt(song)).toContain("1. 一\n2. 二   (note: a pun)\n3. 三\n4. 四");
+    const one = meaningPrompt(song, [3]);
+    expect(one).toContain("2. 二   (note: a pun)\n3. 三\n4. 四");
+    expect(one).not.toContain("1. 一");
+    expect(one).toContain("line 3 only");
+  });
+  it("reads the answer and merges it by line", () => {
+    const list = parseMeanings('Here you go:\n```json\n{ "nekko": 4, "meanings": [{ "line": 1, "meaning": "One." }, { "line": 2, "meaning": "" }] }\n```');
+    expect(list).toEqual([{ line: 1, meaning: "One." }]);
+    const a = withMeanings(song, list);
+    const b = withMeanings(a, [{ line: 1, meaning: "Uno." }, { line: 3, meaning: "Three." }]);
+    expect(b.ai!.meanings).toEqual([{ line: 1, meaning: "Uno." }, { line: 3, meaning: "Three." }]);
+    expect(() => parseMeanings("sorry")).toThrow();
+  });
+  it("keeps line meanings when the notes are redone", () => {
+    const a = withMeanings(song, [{ line: 1, meaning: "One." }]);
+    expect(withAnswer(a, { words: [] }).ai!.meanings).toEqual([{ line: 1, meaning: "One." }]);
   });
 });
 

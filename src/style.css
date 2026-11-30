@@ -3279,6 +3279,12 @@ button.danger-outline:disabled {
   padding: 10px 12px;
   font-size: 0.92rem;
 }
+.lpanel .line-meaning {
+  font-size: 1rem;
+}
+.line-meaning-get {
+  align-self: flex-start;
+}
 .lpanel .note b,
 .wc-sec > b {
   display: block;

@@ -9,6 +9,9 @@ import {
   analyse,
   gapPrompt,
   getSong,
+  meaningPrompt,
+  parseMeanings,
+  withMeanings,
   kanjiOf,
   loadTokenizer,
   parseAI,
@@ -152,6 +155,7 @@ export function SongPage({ id }: { id: string }) {
       {(!ai || redo) && <AINotes song={song} words={result ? songWords(result.lines) : undefined} onDone={ai ? () => setRedo(false) : undefined} />}
       {result && ai && result.lineCountOff && <p class="hint">The AI counted {ai.lineCount} lines and Nekko {lines.filter((l) => !l.gap).length}, so some notes may sit on the wrong line.</p>}
       {result && ai && !redo && gaps.length > 0 && <GapFill song={song} gaps={gaps} />}
+      {result && ai && !redo && (ai.meanings?.length ?? 0) < lines.filter((l) => !l.gap).length && <LineMeanings song={song} />}
 
       {tkError ? (
         <p class="form-error">
@@ -179,7 +183,7 @@ export function SongPage({ id }: { id: string }) {
                     {BUBBLE}
                   </button>
                 </div>
-                {open === li && <LinePanel l={l} li={li} k={k} onWord={(wi) => setSel([li, wi])} onAsk={() => askLine(li)} />}
+                {open === li && <LinePanel song={song} l={l} li={li} k={k} onWord={(wi) => setSel([li, wi])} onAsk={() => askLine(li)} />}
               </div>
             ),
           )}
@@ -221,10 +225,43 @@ function WordButton({ w, stage, on, onClick }: { w: SongWord; stage?: string; on
   );
 }
 
-function LinePanel({ l, k, onWord, onAsk }: { l: Lyric; li: number; k: Knowledge; onWord: (wi: number) => void; onAsk: () => void }) {
+function LinePanel({ song, l, k, onWord, onAsk }: { song: Song; l: Lyric; li: number; k: Knowledge; onWord: (wi: number) => void; onAsk: () => void }) {
   const store = useStore();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  // Just this line's meaning, when the song's line meanings haven't been fetched (needs an API key).
+  const fetchOne = async () => {
+    setError("");
+    setBusy(true);
+    try {
+      const text = await askChat("", [{ role: "user", content: meaningPrompt(song, [l.n]) }], getStore().settings, () => {}, new AbortController().signal, 2000);
+      const list = parseMeanings(text);
+      update((s) => {
+        const cur = getSong(s, song.id);
+        if (cur) saveSong(s, withMeanings(cur, list));
+      });
+    } catch (e) {
+      setError(await aiError(e));
+    } finally {
+      setBusy(false);
+    }
+  };
   return (
     <div class="lpanel">
+      {l.meaning ? (
+        <div class="note line-meaning">
+          <b>Meaning</b>
+          {l.meaning}
+        </div>
+      ) : (
+        song.ai &&
+        getAIKey() && (
+          <button class="link-button line-meaning-get" disabled={busy} onClick={fetchOne}>
+            {busy ? "Getting what this line means…" : "What does this line mean?"}
+          </button>
+        )
+      )}
+      {error && <p class="form-error">{error}</p>}
       <div class="wbw">
         {l.words.map((w, wi) => {
           if (w.kind === "punct") return null;
@@ -363,6 +400,93 @@ function WordCard({ w, k, onClose, onAsk }: { w: SongWord; k: Knowledge; onClose
 
 /** Getting the AI's song details, line notes and word meanings: copy Nekko's request into any AI app and paste the
  * answer back (no API key needed), or one tap with your API key. `onDone` closes it when it's redoing notes. */
+/** What each line means as a whole, from its own request: one tap with an API key, or copy the request for an AI app
+ * and paste the answer back. */
+function LineMeanings({ song }: { song: Song }) {
+  const store = useStore();
+  const key = getAIKey();
+  const model = modelOf(store.settings);
+  const [status, setStatus] = useState("");
+  const [error, setError] = useState("");
+  const [copied, setCopied] = useState(false);
+  const [paste, setPaste] = useState("");
+  const ctl = useRef<AbortController | null>(null);
+  const done = (text: string) => {
+    const list = parseMeanings(text);
+    update((s) => saveSong(s, withMeanings(getSong(s, song.id) ?? song, list)));
+  };
+  const run = async () => {
+    setError("");
+    ctl.current = new AbortController();
+    setStatus("Asking…");
+    try {
+      done(await askChat("", [{ role: "user", content: meaningPrompt(song) }], getStore().settings, (t) => setStatus(`Writing (${t.length.toLocaleString()} characters so far)…`), ctl.current.signal, 16000));
+    } catch (e) {
+      setError(`${await aiError(e)} You can still get one line at a time from its panel.`);
+    } finally {
+      ctl.current = null;
+      setStatus("");
+    }
+  };
+  const copy = async () => {
+    setError("");
+    try {
+      await navigator.clipboard.writeText(meaningPrompt(song));
+      setCopied(true);
+    } catch {
+      setError("Couldn't copy. Your browser blocked it.");
+    }
+  };
+  const read = () => {
+    setError("");
+    try {
+      done(paste);
+      setPaste("");
+      setCopied(false);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  };
+  const have = song.ai?.meanings?.length ?? 0;
+  return (
+    <section class="gap-fill">
+      <p class="hint">{have ? `${have} lines have their meaning. Get the rest:` : "Get what each line means as a whole, shown in the line's panel."}</p>
+      {key &&
+        (status ? (
+          <div class="ai-run">
+            <span>{status}</span>
+            <button class="secondary" onClick={() => ctl.current?.abort()}>
+              Stop
+            </button>
+          </div>
+        ) : (
+          <button class="primary wide" onClick={run}>
+            Get line meanings from Claude ({model.label})
+          </button>
+        ))}
+      <p class="gap-copy">
+        <button class="secondary" onClick={copy}>
+          {copied ? "✓ Copied" : key ? "Or copy the request" : "Copy the request"}
+        </button>{" "}
+        for{" "}
+        <a href="https://claude.ai/new" target="_blank" rel="noopener">
+          Claude
+        </a>{" "}
+        or any AI app, then paste its answer here.
+      </p>
+      {copied && (
+        <>
+          <textarea rows={3} spellcheck={false} placeholder='{ "nekko": 4, "meanings": … }' value={paste} onInput={(e) => setPaste(e.currentTarget.value)} />
+          <button class="primary wide" disabled={!paste.trim()} onClick={read}>
+            Read the answer
+          </button>
+        </>
+      )}
+      {error && <p class="form-error">{error}</p>}
+    </section>
+  );
+}
+
 /** Words the AI's notes skipped: one tap asks Claude for just their meaning in these lines (or copy the request for
  * an AI app and paste its answer back). Until then they show the dictionary meaning. */
 function GapFill({ song, gaps }: { song: Song; gaps: Gap[] }) {
@@ -501,6 +625,17 @@ function AINotes({ song, words, onDone }: { song: Song; words?: Gap[]; onDone?: 
           got = withGapAnswer(got, parseAI(more), left);
         } catch {
           // The notes are saved; the page offers to fill the rest.
+        }
+      }
+      // Line meanings are a separate request, so a refusal here never costs the notes.
+      if (!got.ai?.meanings?.length) {
+        save(got);
+        setStatus("Getting what each line means…");
+        try {
+          const text = await askChat("", [{ role: "user", content: meaningPrompt(got) }], getStore().settings, () => {}, ctl.current.signal, 16000);
+          got = withMeanings(got, parseMeanings(text));
+        } catch {
+          // The page offers to get them again.
         }
       }
       save(got);

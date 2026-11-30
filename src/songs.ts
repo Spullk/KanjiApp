@@ -50,6 +50,8 @@ export type AIAnswer = {
   lineCount?: number;
   notes?: { line: number; note: string }[];
   words: AIWord[];
+  /** What each line means, in the AI's words (a separate request: meaningPrompt). */
+  meanings?: { line: number; meaning: string }[];
 };
 
 /** A message in a song's Ask chat. `about` names what it was asked from ("溶けて · line 1"); `info` is the context
@@ -252,7 +254,8 @@ const PLACEHOLDER = /^(untitled( song)?|unknown|)$/i;
  * you had none, and otherwise only when the AI is sure it found the song. The title you had is kept in `aka`.
  */
 export function withAnswer(song: Song, ai: AIAnswer): Song {
-  const out: Song = { ...song, ai };
+  // Line meanings come from their own request; a redo of the notes keeps them.
+  const out: Song = { ...song, ai: { ...ai, meanings: ai.meanings ?? song.ai?.meanings } };
   const info = ai.song;
   if (!info) return out;
   const sure = info.confidence !== "unsure";
@@ -436,6 +439,56 @@ export function unanswered(ai: AIAnswer, words?: Gap[]): Gap[] {
   return words.filter((w) => !ids.has(w.id) && !bases.has(w.base));
 }
 
+/** The request for what lines mean, as a learner's explanation in the AI's own words. It's separate from the notes,
+ * so if an AI won't explain a song line by line, the notes and word meanings are unaffected. `only` asks about just
+ * those lines (one line from its panel). */
+export function meaningPrompt(song: Song, only?: number[]): string {
+  const all = lyricLines(song);
+  const nums = only?.length ? only : all.map((_, i) => i + 1);
+  const info = song.ai?.song;
+  const notes = new Map((song.ai?.notes ?? []).map((x) => [x.line, x.note]));
+  return `You're helping someone learn Japanese with a song in the app Nekko. They have the lyrics (below) and already know each word's meaning. What they need now is what ${nums.length === 1 ? "this line means" : "each line means"} as a whole: explain it the way a teacher would, in natural English and your own words. Say what the line is saying, who is speaking or being spoken to when that's implied, and what an image or metaphor stands for. A loose explanation is better than a stiff word-for-word translation. Keep each one to one or two sentences. Nekko shows the lyrics itself, so don't write the Japanese lines out in your answer. Nekko reads your answer automatically, so follow the format exactly.
+
+**Song:** ${info?.title || song.title}${info?.artist || song.artist ? ` by ${info?.artist || song.artist}` : ""}
+${info?.background ? `**About it:** ${info.background}\n` : ""}
+**Lines** (numbered as in the song${only?.length ? "; the lines around it are there for context" : ""}):
+${(only?.length ? [...new Set(only.flatMap((n) => [n - 1, n, n + 1]))].filter((n) => n >= 1 && n <= all.length).sort((a, b) => a - b) : nums)
+  .map((n) => `${n}. ${all[n - 1]}${notes.get(n) ? `   (note: ${notes.get(n)})` : ""}`)
+  .join("\n")}
+
+Answer for ${only?.length ? `line ${nums.join(", ")} only` : "every line"}, with one JSON code block and nothing after it, straight in your reply (not in a file, canvas or artifact), in this shape:
+
+\`\`\`json
+{ "nekko": 4, "meanings": [{ "line": ${nums[0]}, "meaning": "what the line says, in your own words" }] }
+\`\`\``;
+}
+
+/** Reads the answer to meaningPrompt. */
+export function parseMeanings(text: string): { line: number; meaning: string }[] {
+  const t = text.trim();
+  const tries = [...t.matchAll(/```[a-zA-Z]*\s*([\s\S]*?)```/g)].map((m) => m[1]);
+  const a = t.indexOf("{");
+  const b = t.lastIndexOf("}");
+  if (a >= 0 && b > a) tries.push(t.slice(a, b + 1));
+  for (const raw of tries) {
+    try {
+      const v = JSON.parse(raw.trim());
+      if (v && Array.isArray(v.meanings)) return v.meanings.filter((x: { line?: unknown; meaning?: unknown }) => x && typeof x.line === "number" && typeof x.meaning === "string" && x.meaning.trim());
+    } catch {
+      // try the next block
+    }
+  }
+  throw new Error("That answer has no line meanings. Copy the AI's whole code block and try again.");
+}
+
+/** Adds line meanings to the song, replacing older ones for the same lines. */
+export function withMeanings(song: Song, list: { line: number; meaning: string }[]): Song {
+  if (!song.ai || !list.length) return song;
+  const by = new Map((song.ai.meanings ?? []).map((x) => [x.line, x.meaning]));
+  for (const x of list) by.set(x.line, x.meaning.trim());
+  return { ...song, ai: { ...song.ai, meanings: [...by].sort((a, b) => a[0] - b[0]).map(([line, meaning]) => ({ line, meaning })) } };
+}
+
 /** Adds the follow-up answer's words to the song's AI answer, matched to the words Nekko asked about. */
 export function withGapAnswer(song: Song, more: AIAnswer, gaps?: Gap[]): Song {
   if (!song.ai) return song;
@@ -608,7 +661,7 @@ export type SongWord = {
   wid?: string;
 };
 
-export type SongLine = { gap: true } | { gap?: false; n: number; text: string; note?: string; words: SongWord[] };
+export type SongLine = { gap: true } | { gap?: false; n: number; text: string; note?: string; meaning?: string; words: SongWord[] };
 
 const kata2hira = (s: string) => hira(s ?? "");
 const isKatakana = (s: string) => /^[゠-ヿー]+$/.test(s);
@@ -693,6 +746,7 @@ export function analyse(song: Song, tk: Tokenizer, data: Data, dict?: Dict): { l
       .filter(({ w, form }) => form.length >= 2 && ([...form].some(isKanji) || form.length >= 3) && text.includes(form) && (!Array.isArray(w.lines) || !w.lines.length || w.lines.includes(n)))
       .map(({ w, form }) => ({ form, base: form, r: w.r, grammar: /particle|grammar|ending|auxiliary|助詞|助動詞|文法/i.test(w.pos ?? "") }));
   const notes = new Map((ai?.notes ?? []).map((x) => [x.line, x.note]));
+  const meanings = new Map((ai?.meanings ?? []).map((x) => [x.line, x.meaning]));
   const lines: SongLine[] = [];
   const wids = new Set<string>();
   const missing = new Set<string>();
@@ -742,7 +796,7 @@ export function analyse(song: Song, tk: Tokenizer, data: Data, dict?: Dict): { l
         }
         return out;
       });
-      lines.push({ n, text, note: notes.get(n), words: ws });
+      lines.push({ n, text, note: notes.get(n), meaning: meanings.get(n), words: ws });
     }
   });
   return { lines, wids: [...wids], missing: [...missing], lineCountOff: !!ai?.lineCount && ai.lineCount !== n };
