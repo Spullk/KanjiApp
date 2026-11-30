@@ -4009,6 +4009,97 @@ body:has(.home-page) {
   opacity: 0.32;
 }
 
+/* Learn new: the paper stack (Lucas 2026-11-29). The item sits on a paper card that keeps the place's background away
+   from the text; the cards still to come show as thin edges straight underneath, and a moss vine grows above. */
+.learn-vine {
+  height: 22px;
+  margin: 0 6px 4px;
+}
+.learn-vine svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.vine-track {
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 1.5;
+  stroke-dasharray: 3 4;
+}
+.vine-grow {
+  fill: none;
+  stroke: var(--moss-deep);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-dasharray: 100;
+  transition: stroke-dashoffset 0.35s ease;
+}
+.vine-leaf {
+  fill: var(--moss-deep);
+  transform-box: fill-box;
+  transform-origin: 0% 50%;
+  animation: vine-sprout 0.3s ease-out both;
+}
+.vine-leaf.light {
+  fill: var(--moss);
+}
+@keyframes vine-sprout {
+  from {
+    transform: scale(0);
+  }
+}
+.learn-stack {
+  position: relative;
+}
+/* The finished card flying away, over everything, never catching taps. */
+.learn-one.learn-fly {
+  position: fixed;
+  z-index: 30;
+  min-height: 0;
+  margin: 0;
+  pointer-events: none;
+}
+.learn-card {
+  position: relative;
+  z-index: 2;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 14px;
+}
+.learn-card .sheet-sec {
+  background: none;
+  border-radius: 0;
+  padding: 8px 0 0;
+  border-top: 1px solid var(--line);
+}
+.learn-edges i {
+  display: block;
+  height: 7px;
+  margin: 0 7px;
+  border: 1px solid var(--line);
+  border-top: 0;
+  border-radius: 0 0 12px 12px;
+  background: color-mix(in srgb, var(--card) 90%, var(--line));
+}
+.learn-edges i + i {
+  margin-inline: 14px;
+}
+.learn-edges i + i + i {
+  margin-inline: 21px;
+}
+.learn-edges i + i + i + i {
+  margin-inline: 28px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .vine-grow,
+  .vine-leaf {
+    transition: none;
+    animation: none;
+  }
+}
+
 /* Learn new: swipe between items. pan-y keeps vertical scrolling for the page and gives sideways drags to the swipe. */
 .learn-one,
 .learn-one * {

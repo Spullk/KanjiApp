@@ -10,8 +10,8 @@ export function useSwipe({
   onRight,
   distance = 60,
 }: {
-  onLeft?: () => void;
-  onRight?: () => void;
+  onLeft?: (dx: number) => void;
+  onRight?: (dx: number) => void;
   distance?: number;
 }) {
   // A callback ref, so the listeners go on even when the area only appears after a loading screen.
@@ -63,7 +63,7 @@ export function useSwipe({
       const go = dx <= -distance ? handlers.current.onLeft : dx >= distance ? handlers.current.onRight : undefined;
       if (go) {
         move(0, false);
-        go();
+        go(dx);
       } else move(0, true);
     };
     const cancel = () => {
