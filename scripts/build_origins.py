@@ -189,6 +189,8 @@ def parse(text):
 
 
 VARIANTS = {"叱": "𠮟"}
+# The kanji Nekko teaches under a rare form, and the everyday form its sources (Wiktionary, Kanjium) describe.
+SOURCE_FORM = {v: k for k, v in VARIANTS.items()}
 
 
 def main():
@@ -209,7 +211,8 @@ def main():
 
     out = {}
     for c, k in kanji.items():
-        text, old = glyph(wk, c), None
+        src = SOURCE_FORM.get(c, c)
+        text, old = glyph(wk, src), None
         # Follow "Simplified from 學" (up to twice) to the entry that explains the character.
         for _ in range(2):
             m = POINTER.match(text) if text else None
@@ -221,15 +224,15 @@ def main():
                 break
             old, text = target, follow
         kind, parts, note = parse(text) if text else (None, [], "")
-        if not kind and c in kj:
-            kind = KANJIUM_TYPES.get(kj[c][0])
+        if not kind and src in kj:
+            kind = KANJIUM_TYPES.get(kj[src][0])
         entry = {"t": kind or "other"}
         # Parts: Wiktionary's, else KanjiVG's (sound part marked by KanjiVG or Kanjium). A picture or a sign is one
         # drawing, so it gets none: KanjiVG would split it into strokes that have nothing to do with where it comes from.
         if kind in ("picture", "sign"):
             parts = []
         elif not parts:
-            sound_part = k["phonetic"] or (kj.get(c, ["", ""])[1] or None)
+            sound_part = k["phonetic"] or (kj.get(src, ["", ""])[1] or None)
             parts = [[p["c"], "", 1 if p["c"] == sound_part else 0] for p in k["parts"]]
         for p in parts:
             if not p[1]:
