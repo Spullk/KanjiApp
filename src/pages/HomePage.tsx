@@ -11,9 +11,6 @@ export function HomePage() {
   const store = useStore();
   const dark = useDark();
   const due = dueCards(store).length;
-  const endOfDay = new Date();
-  endOfDay.setHours(23, 59, 59, 999);
-  const later = Math.max(0, dueCards(store, endOfDay.getTime()).length - due);
   const next = nextToLearn(store, data, Math.min(store.settings.batch, newLeftToday(store)));
   const all = Object.keys(data.kanji);
   const known = all.filter((k) => stageOf(store, "kanji", k) === "mature").length;
@@ -82,7 +79,7 @@ export function HomePage() {
         </span>
         <span class="n">{due}</span>
         <span class="l">to review</span>
-        <span class="s">{later ? `+${later} later today` : due ? "" : "all caught up"}</span>
+        <span class="s">{due ? "" : "all caught up"}</span>
       </a>
 
       <div class="rack">
