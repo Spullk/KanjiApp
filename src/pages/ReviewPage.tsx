@@ -1,6 +1,6 @@
 import { useState } from "preact/hooks";
 import { href } from "../router";
-import { dueCards, grade, Rating, State, undoLast, update, useStore, type Grade } from "../srs";
+import { dueAt, dueCards, grade, Rating, State, undoLast, update, useStore, type Grade } from "../srs";
 import { CardFront, usePreloadFonts } from "../cards";
 import { SelfGrade, TypedAnswer } from "../components/AnswerModes";
 import { tap } from "../native";
@@ -49,7 +49,7 @@ export function ReviewPage() {
 
   if (!current) {
     // The soonest card that will actually be asked (not paused, not a card type you switched off).
-    const next = dueCards(store, Infinity).reduce((t, id) => Math.min(t, store.cards[id].due), Infinity);
+    const next = dueCards(store, Infinity).reduce((t, id) => Math.min(t, dueAt(store.cards[id])), Infinity);
     return (
       <article class="page review-done">
         <h1>{store.settings.vacation ? "On vacation" : done ? `Nice, ${done} done` : "All caught up"}</h1>

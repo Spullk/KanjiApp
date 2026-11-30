@@ -1,6 +1,6 @@
 import { useData } from "../data";
 import { href } from "../router";
-import { isLeech, STAGE_LABEL, stageOf, useStore, type ItemKind, type Stage } from "../srs";
+import { dueAt, isLeech, STAGE_LABEL, stageOf, useStore, type ItemKind, type Stage } from "../srs";
 import { Chip, Section, WordRow } from "../components/bits";
 import { GrammarRow } from "./GrammarPages";
 import { accuracyByType, DAY, dayKey, duration, hardestItems, heatmap, percent, reviewsPerDay, streak as streakOf, timeSpent, type Accuracy } from "../stats";
@@ -59,7 +59,7 @@ export function ProgressPage() {
     const end = new Date(now + i * DAY);
     end.setHours(23, 59, 59, 999);
     const start = i === 0 ? -Infinity : end.getTime() - DAY;
-    return Object.values(store.cards).filter((c) => c.due > start && c.due <= end.getTime()).length;
+    return Object.values(store.cards).filter((c) => dueAt(c) > start && dueAt(c) <= end.getTime()).length;
   });
 
   return (

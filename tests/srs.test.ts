@@ -4,12 +4,25 @@ import radicals from "../data/radicals.json";
 import words from "../data/words.json";
 import lessons from "../data/lessons.json";
 import { isJunkWord, type Data } from "../src/data";
-import { addItem, addReviewedItem, dropJunkWords, dueCards, junkWordsStudied, emptyStore, endVacation, grade, isAdded, isLeech, merge, newLeftToday, parseFsrsParams, practiceCards, setItemInfo, startVacation, migrate, nextToLearn, preview, Rating, removeItem, stageOf, undoLast } from "../src/srs";
+import { addItem, addReviewedItem, dropJunkWords, dueAt, dueCards, junkWordsStudied, emptyStore, endVacation, grade, isAdded, isLeech, merge, newLeftToday, parseFsrsParams, practiceCards, setItemInfo, startVacation, migrate, nextToLearn, preview, Rating, removeItem, stageOf, State, undoLast } from "../src/srs";
 
 const data = { kanji, radicals, words, sentences: {}, lessons } as unknown as Data;
 const DAY = 86_400_000;
 
 describe("srs", () => {
+  it("counts a day-or-more review as due from the start of its day, learning steps to the minute", () => {
+    const s = emptyStore();
+    addItem(s, "kanji", "語", 1000);
+    const [learn, review] = ["kanji:語:meaning", "kanji:語:reading"];
+    const evening = new Date(2026, 10, 30, 21, 0).getTime();
+    const morning = new Date(2026, 10, 30, 8, 0).getTime();
+    s.cards[review] = { ...s.cards[review], state: State.Review, scheduled_days: 3, due: evening };
+    s.cards[learn] = { ...s.cards[learn], state: State.Learning, due: evening };
+    expect(dueAt(s.cards[review])).toBe(new Date(2026, 10, 30).getTime());
+    expect(dueCards(s, morning)).toEqual([review]);
+    expect(dueCards(s, evening)).toEqual([learn, review]);
+  });
+
   it("adds an item's cards, due immediately", () => {
     const s = emptyStore();
     expect(addItem(s, "kanji", "語", 1000)).toBe(2);

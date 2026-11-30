@@ -6,7 +6,7 @@
 
 import type { FirebaseApp } from "firebase/app";
 import type { Firestore } from "firebase/firestore";
-import { dueCards, type Store } from "./srs";
+import { dueAt, dueCards, type Store } from "./srs";
 import { isNative } from "./native";
 
 const TOKEN = "nekko.push";
@@ -42,7 +42,7 @@ const deviceKey = (token: string) => "d" + token.replace(/[^A-Za-z0-9]/g, "").sl
 /** The due times the reminder sender needs: every card due in the next week, soonest first. */
 export function dueTimes(store: Store, now = Date.now()): number[] {
   return dueCards(store, now + 7 * DAY)
-    .map((id) => store.cards[id].due)
+    .map((id) => dueAt(store.cards[id]))
     .sort((a, b) => a - b)
     .slice(0, 500);
 }

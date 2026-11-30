@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "preact/hooks";
 import { isJunkWord, useData } from "../data";
 import { href } from "../router";
-import { allFaces, cardId, flushSave, getStore, isAdded, isLeech, itemInfo, setItemInfo, STAGE_LABEL, stageOf, update, useStore, addItem, removeItem, type ItemKind } from "../srs";
+import { allFaces, cardId, dueAt, flushSave, getStore, isAdded, isLeech, itemInfo, setItemInfo, STAGE_LABEL, stageOf, update, useStore, addItem, removeItem, type ItemKind } from "../srs";
 import { Chip, Furigana, ReadingText, WordRow } from "./bits";
 import { FlagButton } from "./FlagButton";
 import { itemHistory, percent } from "../stats";
@@ -281,7 +281,12 @@ function HistoryLine({ kind, k }: { kind: ItemKind; k: string }) {
 }
 
 function NextDue({ kind, k }: { kind: ItemKind; k: string }) {
-  const due = Math.min(...allFaces(kind).map((f) => getStore().cards[cardId(kind, k, f)]?.due ?? Infinity));
+  const due = Math.min(
+    ...allFaces(kind).map((f) => {
+      const c = getStore().cards[cardId(kind, k, f)];
+      return c ? dueAt(c) : Infinity;
+    }),
+  );
   if (!isFinite(due)) return null;
   return <span class="next-due">{due <= Date.now() ? "Due now" : `Next review ${relTime(due)}`}</span>;
 }

@@ -456,6 +456,16 @@ export function preview(store: Store, id: string, now = Date.now()): Record<Grad
   } as Record<Grade, number>;
 }
 
+/**
+ * When a card counts as due. A card in its learning or relearning steps keeps its exact time (10 minutes after
+ * an Again), but once its interval is a day or more it's due for that whole day, from midnight, the way Anki
+ * gives reviews a day rather than a time (Lucas, 2026-11-30: "minute based" for new cards, "after days, just
+ * stack them per day"). The stored time stays as FSRS set it, so nothing is rewritten or re-synced.
+ */
+export function dueAt(c: StoredCard): number {
+  return c.state === State.Review ? startOfDay(c.due) : c.due;
+}
+
 /** Cards due by `until`, learning cards first, then the most overdue. None while on vacation. */
 export function dueCards(store: Store, until = Date.now()): string[] {
   if (store.settings.vacation) return [];
@@ -465,7 +475,7 @@ export function dueCards(store: Store, until = Date.now()): string[] {
   const due: [string, StoredCard][] = [];
   for (const id in store.cards) {
     const c = store.cards[id];
-    if (c.due > until) continue;
+    if (dueAt(c) > until) continue;
     const cut = id.lastIndexOf(":");
     if (store.items[id.slice(0, cut)]?.status) continue;
     const kind = id.slice(0, id.indexOf(":"));
@@ -478,7 +488,7 @@ export function dueCards(store: Store, until = Date.now()): string[] {
     .sort(([, a], [, b]) => {
       const al = a.state === State.Review ? 1 : 0;
       const bl = b.state === State.Review ? 1 : 0;
-      return al - bl || a.due - b.due;
+      return al - bl || dueAt(a) - dueAt(b) || a.due - b.due;
     })
     .map(([id]) => id);
 }
