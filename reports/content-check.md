@@ -2,13 +2,13 @@
 
 Written by `scripts/check_content.py` after every data build. Each section is one kind of problem, with up to 25 examples; `content-check.json` next to this file has every item.
 
-Checked: 22,903 words, 2,136 kanji, 372 radicals, 52,142 sentences, 116 stories, 237 grammar points.
+Checked: 22,903 words, 2,136 kanji, 372 radicals, 52,139 sentences, 116 stories, 237 grammar points.
 
 | Area | Problem | Count |
 |---|---|---:|
 | Words | [Lesson words with no dictionary entry](#lesson-word-missing) | 0 |
 | Words | [Words with no meaning](#word-no-meaning) | 0 |
-| Words | [Lesson words with no example sentence](#lesson-word-no-sentence) | 56 |
+| Words | [Lesson words with no example sentence](#lesson-word-no-sentence) | 57 |
 | Words | [Words pointing at sentences that don't exist](#word-sentence-missing) | 0 |
 | Words | [Lesson words whose first meaning is hard to use](#lesson-word-weak-meaning) | 1 |
 | Words | [Lesson words whose furigana doesn't spell the word](#lesson-word-furigana) | 0 |
@@ -55,7 +55,7 @@ No sense has an English gloss, so the card has nothing to ask for.
 None. 🎉
 
 <a id="lesson-word-no-sentence"></a>
-## Words: Lesson words with no example sentence (56)
+## Words: Lesson words with no example sentence (57)
 
 Taught words should have at least one example sentence. Tatoeba, Wiktionary and JESC had none for these.
 
@@ -64,6 +64,7 @@ Taught words should have at least one example sentence. Tatoeba, Wiktionary and 
 - 52 · 副 (ふく) · assistant · 1500330
 - 58 · 零 (れい) · zero · 1557630
 - 71 · かるた · karuta · 1590710
+- 73 · タイア · tire · 1076120
 - 88 · 升 (ます) · measuring container · 1346290
 - 89 · まごまご · confused · 1012110
 - 100 · レクリェーション · recreation · 1144860
@@ -83,8 +84,7 @@ Taught words should have at least one example sentence. Tatoeba, Wiktionary and 
 - 149 · ぼつぼつ · gradually · 1011840
 - 150 · インターフォン · intercom · 1022990
 - 150 · インターチェンジ · interchange · 1022840
-- 159 · 球 (きゅう) · sphere · 1229880
-- …and 31 more
+- …and 32 more
 
 <a id="word-sentence-missing"></a>
 ## Words: Words pointing at sentences that don't exist (0)
