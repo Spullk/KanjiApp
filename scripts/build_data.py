@@ -913,11 +913,9 @@ def written_with_kanji(words, zipf):
     return out
 
 
-def pick_lesson_words(words, joyo, lesson_of, score, old, written):
-    """→ {word id: lesson index}: the LESSON_WORDS most common words written with Jōyō kanji, each in the later of
-    its kanji's lesson and the lesson that matches how common it is, so rare words wait until you know more
-    (Lucas, 2026-11-26). Every kanji also gets its most common word in its own lesson, so no kanji is learned
-    without a word that uses it. `written` holds the usually-kana words whose kanji spelling is common anyway."""
+def best_words(words, joyo, score, old, written):
+    """The words a lesson can teach, most common first: written with Jōyō kanji, at most 5 characters, not rare,
+    archaic or grammar only, and usually-kana only when its kanji spelling is common anyway (`written`)."""
     joyo_set = set(joyo)
 
     def teachable(wid, w):
@@ -927,10 +925,18 @@ def pick_lesson_words(words, joyo, lesson_of, score, old, written):
                 and not w.get("rare") and (not w["usuallyKana"] or wid in written) and wid not in old
                 and not (pos and pos <= set(GRAMMAR_POS)))
 
+    return sorted((wid for wid, w in words.items() if teachable(wid, w)), key=lambda wid: (-score[wid], int(wid)))
+
+
+def pick_lesson_words(words, joyo, lesson_of, score, old, written):
+    """→ {word id: lesson index}: the LESSON_WORDS most common words written with Jōyō kanji, each in the later of
+    its kanji's lesson and the lesson that matches how common it is, so rare words wait until you know more
+    (Lucas, 2026-11-26). Every kanji also gets its most common word in its own lesson, so no kanji is learned
+    without a word that uses it. `written` holds the usually-kana words whose kanji spelling is common anyway."""
     def kanji_lesson(w):
         return max(lesson_of[c] for c in w["w"] if c in lesson_of)
 
-    best = sorted((wid for wid, w in words.items() if teachable(wid, w)), key=lambda wid: (-score[wid], int(wid)))
+    best = best_words(words, joyo, score, old, written)
     anchors = set()
     for k in joyo:
         own = [wid for wid in best if k in words[wid]["w"]]
@@ -968,7 +974,11 @@ def pick_lesson_words(words, joyo, lesson_of, score, old, written):
     return out
 
 
-def build_lessons(joyo, kanji, parts):
+def build_lessons(joyo, kanji, parts, common=None):
+    """Kanji in lessons of LESSON_SIZE: by JLPT level then how common, each with the parts it's built from, and with
+    up to MAX_RELATED kanji sharing its sound part (九 キュウ brings 究 キュウ). `common` is {kanji: the kanji of
+    each of its common words}; a related kanji only comes along when one of those words uses no kanji you haven't
+    learned yet, or it would sit there unused (究 next to 九 in lesson 4, with 研究 not until lesson 21)."""
     joyo_set = set(joyo)
     level_rank = {5: 0, 4: 1, 3: 2, 2: 3, 1: 4}
 
@@ -995,6 +1005,9 @@ def build_lessons(joyo, kanji, parts):
 
     lessons, current, assigned = [], [], set()
 
+    def readable(k):
+        return common is None or any(ks <= assigned | {k} for ks in common.get(k, ()))
+
     def add(k, stack=()):
         if k in assigned or k in stack:
             return
@@ -1007,8 +1020,14 @@ def build_lessons(joyo, kanji, parts):
         if k in assigned:
             continue
         add(k)
+        # A kanji only used with another one (宇 in 宇宙) brings that one along, so the word can be taught with it.
+        if common and not readable(k) and common.get(k):
+            partners = sorted(common[k][0] - assigned, key=position.get)
+            if all(rank(p) <= rank(k) + 1 for p in partners):
+                for p in partners:
+                    add(p)
         related = (family.get(kanji[k]["phonetic"], set()) | family.get(k, set())) - assigned
-        related = sorted((r for r in related if rank(r) <= rank(k) + 1), key=position.get)
+        related = sorted((r for r in related if rank(r) <= rank(k) + 1 and readable(r)), key=position.get)
         for r in related[:MAX_RELATED]:
             add(r)
         if len(current) >= LESSON_SIZE:
@@ -1130,8 +1149,6 @@ def main():
         kanji[k]["words"] = sorted(chosen, key=order_key)
         keep |= chosen_set
     # Lessons, and the words they teach: picked from every word, not just the ones on kanji pages.
-    lessons = build_lessons(joyo, kanji, parts)
-    lesson_of = {k: i for i, ks in enumerate(lessons) for k in ks}
     zipf = load_wordfreq()
     tags = reading_tags(con, words)
     counts, tokens = tatoeba_counts(words, everyday_order(words, tags))
@@ -1142,7 +1159,15 @@ def main():
         if level in JLPT_FLOOR:
             score[wid] = max(score[wid], JLPT_FLOOR[level])
     written = written_with_kanji(words, zipf)
-    picks = pick_lesson_words(words, joyo, lesson_of, score, old_entries(con), written)
+    old = old_entries(con)
+    common = defaultdict(list)
+    for wid in best_words(words, joyo, score, old, written)[:LESSON_WORDS]:
+        ks = {c for c in words[wid]["w"] if c in kanji}
+        for c in ks:
+            common[c].append(ks)
+    lessons = build_lessons(joyo, kanji, parts, common)
+    lesson_of = {k: i for i, ks in enumerate(lessons) for k in ks}
+    picks = pick_lesson_words(words, joyo, lesson_of, score, old, written)
     keep |= picks.keys()
     print(f"Lesson words by how common they are: {len(picks)} (wordfreq + "
           + (f"{tokens} Tatoeba words)" if tokens else "no sentences, so JMdict bands)"))
