@@ -847,15 +847,15 @@
 "Compound ideograph",
 ""
 ],
+"剝": [
+"Compound ideograph",
+""
+],
 "剣": [
 "Phono-semantic compound",
 "㑒"
 ],
 "剤": [
-"Compound ideograph",
-""
-],
-"剥": [
 "Compound ideograph",
 ""
 ],
@@ -1180,10 +1180,6 @@
 ""
 ],
 "台": [
-"Compound ideograph",
-""
-],
-"叱": [
 "Compound ideograph",
 ""
 ],
@@ -8542,5 +8538,9 @@
 "齢": [
 "Phono-semantic compound",
 "令"
+],
+"𠮟": [
+"Compound ideograph",
+""
 ]
 }
